@@ -127,7 +127,15 @@ function render() {
   $('#bpm-input').value = p.bpm;
   $('#timesig-select').value = p.timeSig;
   $('#transport-bpm').textContent = `${p.bpm} BPM`;
-  $('#key-select').value = `${p.tonic}|${p.mode}`;
+  const keyValue = `${p.tonic}|${p.mode}`;
+  const keySelect = $('#key-select');
+  if (!Array.from(keySelect.options).some(o => o.value === keyValue)) {
+    const option = document.createElement('option');
+    option.value = keyValue;
+    option.textContent = `${p.tonic} ${p.mode}`;
+    keySelect.appendChild(option);
+  }
+  keySelect.value = keyValue;
   $('#mode-select').value = p.mode;
   $('#octave-value').textContent = p.octaveShift > 0 ? `+${p.octaveShift}` : String(p.octaveShift || 0);
   $('#credit-lyricist-input').value = p.lyricist || '';
@@ -460,6 +468,8 @@ function bindSoundPanel() {
       const bpm = Math.max(40, Math.min(220, Math.round(60000 / avg)));
       editor.setBpm(bpm);
       $('#tap-tempo').textContent = `${taps.length}회`;
+      clearTimeout(state.tapTimer);
+      state.tapTimer = setTimeout(() => { $('#tap-tempo').textContent = '탭'; taps = []; }, 2200);
     }
   });
 }
@@ -646,7 +656,15 @@ function onNoteClick(note) {
   renderScoreArea();
   renderSelection();
   switchTab('edit');
-  $('#lyric-input').focus({ preventScroll: true });
+  if (window.innerWidth > 900) {
+    $('#lyric-input').focus({ preventScroll: true });
+  } else {
+    $('#lyric-input').blur();
+    const inspector = $('#inspector');
+    if (inspector && inspector.getBoundingClientRect().top > window.innerHeight * 0.6) {
+      inspector.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }
 }
 
 function bindEditPanel() {

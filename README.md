@@ -128,9 +128,12 @@ MIDI/MusicXML/JSON 다운로드, 인쇄 미디어·PDF, 서비스 워커 오프�
 
 모든 경로가 `./` 상대 경로라 하위 디렉터리 배포에서도 그대로 동작합니다.
 
-- **GitHub Pages** — Settings → Pages에서 `main` / `/web`(또는 `web/` 폴더)을 지정하면
-  `https://<user>.github.io/<repo>/web/`에서 열립니다. 서비스 워커 범위도 `web/`로 한정됩니다.
-- **Cloudflare Pages** — Build output directory를 `web`으로 지정하면 됩니다.
+- **GitHub Pages** — Settings → Pages → *Deploy from a branch* → 브랜치 `main`, 폴더
+  `/ (root)`를 선택하세요. 그러면 `https://<user>.github.io/<repo>/web/`에서 열립니다.
+  (GitHub Pages는 폴더로 root 또는 `/docs`만 고를 수 있어 `web/`을 루트로 두고 그 아래
+  경로로 접근합니다. `.nojekyll`이 포함되어 있어 그대로 정적 파일로 서빙됩니다.
+  서비스 워커 범위도 `web/`로 한정됩니다.)
+- **Cloudflare Pages** — Build output directory를 `web`으로 지정하면 사이트 루트가 앱이 됩니다.
 
 ## 알아 두면 좋은 점
 

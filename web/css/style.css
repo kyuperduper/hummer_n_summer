@@ -546,7 +546,7 @@ h1, h2, h3, p { margin: 0; }
   .song-title { max-width: none; padding-left: 0; font-size: 16px; }
   .save-state { display: none; }
   .workspace { grid-template-columns: minmax(0, 1fr); display: flex; flex-direction: column; }
-  .stage { padding: 16px 12px 130px; overflow: visible; }
+  .stage { padding: 16px 12px 14px; overflow: visible; }
   .sheet { padding: 20px 16px 12px; border-radius: 6px; }
   .sheet-head { align-items: flex-start; }
   .sheet-titles h1 { font-size: 21px; }

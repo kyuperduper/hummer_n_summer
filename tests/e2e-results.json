@@ -117,7 +117,7 @@
     {
       "check": "desktop: playback progress moves",
       "ok": true,
-      "detail": "7.31383%"
+      "detail": "7.28481%"
     },
     {
       "check": "desktop: MIDI download",

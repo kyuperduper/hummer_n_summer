@@ -64,6 +64,17 @@ export class Recorder {
     gain.connect(ctx.destination);
     osc.start(when);
     osc.stop(when + 0.08);
+    this.metronomeNodes.push(osc, gain);
+    if (this.metronomeNodes.length > 200) this.metronomeNodes = this.metronomeNodes.slice(-100);
+  }
+
+  stopMetronome() {
+    const ctx = this.ctx;
+    for (const node of this.metronomeNodes) {
+      try { node.stop(ctx.currentTime); } catch (e) { /* already stopped */ }
+      try { node.disconnect(); } catch (e) { /* ignore */ }
+    }
+    this.metronomeNodes = [];
   }
 
   /**
@@ -94,14 +105,16 @@ export class Recorder {
     const countSec = barSec * Math.max(0, countIn);
     const now = ctx.currentTime + 0.15;
 
-    // metronome for count-in and recording
+    // Metronome: count-in plus a long window of recording clicks (cancelled on stop).
+    this.metronomeNodes = [];
     if (metronome) {
       const beatTicks = 192 / (Number(String(timeSig).split('/')[1]) || 4);
       const barTicks = measureTicks(timeSig);
-      const totalClicks = Math.ceil((countSec + 240 * beatTicks / 48 * 0) / beatSec) + 2;
-      for (let i = 0; i < countIn * (barTicks / beatTicks); i++) {
+      const beatsPerBar = barTicks / beatTicks;
+      const maxBeats = Math.ceil((countSec + 90) / beatSec);
+      for (let i = 0; i < maxBeats; i++) {
         const when = now + i * beatSec;
-        this.click(when, i % (barTicks / beatTicks) === 0);
+        this.click(when, i % beatsPerBar === 0);
       }
     }
 
@@ -178,6 +191,7 @@ export class Recorder {
   async stop() {
     this.recording = false;
     clearTimeout(this.pitchTimer);
+    this.stopMetronome();
     if (this.countTimers) { this.countTimers.forEach(clearTimeout); this.countTimers = []; }
     if (this.onCount) this.onCount(0, 0);
     const blob = await new Promise((resolve) => {
@@ -210,6 +224,7 @@ export class Recorder {
 
   release() {
     this.recording = false;
+    this.stopMetronome();
     if (this.stream) this.stream.getTracks().forEach(t => t.stop());
     this.stream = null;
     this.stop();
