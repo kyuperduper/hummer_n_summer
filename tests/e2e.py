@@ -24,9 +24,9 @@ import xml.etree.ElementTree as ET
 
 from playwright.sync_api import sync_playwright, expect
 
-ROOT = pathlib.Path('/workspace/humscore')
-WORKSPACE = pathlib.Path('/workspace')
-PORT = 8931
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+WORKSPACE = pathlib.Path(os.environ.get('HUMSCORE_SHOTS', '/workspace' if pathlib.Path('/workspace').exists() else ROOT))
+PORT = int(os.environ.get('HUMSCORE_PORT', 8931))
 BASE = f'http://127.0.0.1:{PORT}'
 SHOT_DIR = WORKSPACE / 'screenshots'
 SHOT_DIR.mkdir(parents=True, exist_ok=True)

@@ -161,14 +161,16 @@ function updateLyricInSvg() {
   if (!text) {
     const layout = editor._layout;
     const s = layout.space;
-    const r = group.querySelector('.note-hit');
-    if (!r) return;
-    const x = +r.getAttribute('x') + +r.getAttribute('width') / 2;
-    const y = +r.getAttribute('y') + +r.getAttribute('height') - 1.2 * s;
+    const hit = group.querySelector('.note-hit');
+    const staff = group.closest('.system') && group.closest('.system').querySelector('.staff-line');
+    if (!hit || !staff) return;
+    const x = +hit.getAttribute('x') + +hit.getAttribute('width') / 2;
+    const y0 = +staff.getAttribute('y1');
+    const y = y0 + 4 * s + 2.85 * s;
     text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
     text.setAttribute('class', 'lyric');
     text.setAttribute('text-anchor', 'middle');
-    text.setAttribute('font-size', String(Math.max(9, 1.25 * s)));
+    text.setAttribute('font-size', String(Math.max(10, 1.35 * s)));
     text.setAttribute('fill', 'currentColor');
     text.setAttribute('x', String(x));
     text.setAttribute('y', String(y));

@@ -162,7 +162,7 @@
     {
       "check": "desktop: PDF generated",
       "ok": true,
-      "detail": "67114 bytes"
+      "detail": "67143 bytes"
     },
     {
       "check": "desktop: service worker registered",
@@ -357,7 +357,7 @@
     {
       "check": "mobile: PDF generated",
       "ok": true,
-      "detail": "67199 bytes"
+      "detail": "67236 bytes"
     },
     {
       "check": "mobile: service worker registered",
