@@ -672,13 +672,32 @@ export async function analyzeHumAI(input, {
     return { ...fallback, engine: 'yin', fallback: true, fallbackReason: (err && err.message) || String(err) };
   }
   try {
-    onStatus('analyzing', 0);
-    const result = await notesFromBasicPitch(input, (samples, report) => runtime.transcribe(samples, report), {
+    const decodeOpts = {
       minDur,
       tuningCompensation: opts.tuningCompensation,
       onProgress: (fraction) => onStatus('analyzing', fraction),
       decode: opts.decode
-    });
+    };
+    const transcribe = (samples, report) => runtime.transcribe(samples, report);
+    onStatus('analyzing', 0);
+    let result = await notesFromBasicPitch(input, transcribe, decodeOpts);
+    if (!result.notes.length && runtime.backend === 'webgl') {
+      // A software WebGL stack (GPU disabled, blocklisted driver) can run the
+      // graph model to activations too quiet to score and lose a take the model
+      // actually heard. The CPU backend reads the same audio correctly, so give
+      // it one chance before falling back to YIN, and keep using it afterwards.
+      try {
+        if (await runtime.tf.setBackend('cpu') !== false) {
+          await runtime.tf.ready();
+          runtime.backend = 'cpu';
+          onStatus('analyzing', 0);
+          const retried = await notesFromBasicPitch(input, transcribe, decodeOpts);
+          if (retried.notes.length) result = retried;
+        }
+      } catch (err) {
+        /* keep the first result and go on to the YIN fallback */
+      }
+    }
     if (!result.notes.length) {
       const fallback = analyzeHum(input, { minDur, ...opts });
       return fallback.notes.length

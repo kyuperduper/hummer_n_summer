@@ -42,22 +42,22 @@
     {
       "check": "desktop: AI Basic Pitch engine transcribed the hum",
       "ok": true,
-      "detail": "{'engine': 'basic-pitch', 'backend': 'webgl', 'fallback': False, 'reason': '', 'notes': 14, 'tuningCents': -1.3, 'ms': 26389}"
+      "detail": "{'engine': 'basic-pitch', 'backend': 'webgl', 'fallback': False, 'reason': '', 'notes': 14, 'tuningCents': -1.3, 'ms': 30214}"
     },
     {
       "check": "desktop: AI inference ran, no YIN fallback",
       "ok": true,
-      "detail": "{'engine': 'basic-pitch', 'backend': 'webgl', 'fallback': False, 'reason': '', 'notes': 14, 'tuningCents': -1.3, 'ms': 26389}"
+      "detail": "{'engine': 'basic-pitch', 'backend': 'webgl', 'fallback': False, 'reason': '', 'notes': 14, 'tuningCents': -1.3, 'ms': 30214}"
     },
     {
       "check": "desktop: AI backend is WebGL (or CPU fallback)",
       "ok": true,
-      "detail": "{'engine': 'basic-pitch', 'backend': 'webgl', 'fallback': False, 'reason': '', 'notes': 14, 'tuningCents': -1.3, 'ms': 26389}"
+      "detail": "{'engine': 'basic-pitch', 'backend': 'webgl', 'fallback': False, 'reason': '', 'notes': 14, 'tuningCents': -1.3, 'ms': 30214}"
     },
     {
       "check": "desktop: AI found exactly the 14 sample notes",
       "ok": true,
-      "detail": "14 notes, {'engine': 'basic-pitch', 'backend': 'webgl', 'fallback': False, 'reason': '', 'notes': 14, 'tuningCents': -1.3, 'ms': 26389}"
+      "detail": "14 notes, {'engine': 'basic-pitch', 'backend': 'webgl', 'fallback': False, 'reason': '', 'notes': 14, 'tuningCents': -1.3, 'ms': 30214}"
     },
     {
       "check": "desktop: AI runtime + weights loaded from local vendor files",
@@ -327,7 +327,7 @@
     {
       "check": "desktop: playback progress moves",
       "ok": true,
-      "detail": "7.28481%"
+      "detail": "7.40091%"
     },
     {
       "check": "desktop: recording save enabled after analysis",
@@ -427,7 +427,7 @@
     {
       "check": "desktop: offline AI transcription with the real model",
       "ok": true,
-      "detail": "{'engine': 'basic-pitch', 'backend': 'webgl', 'fallback': False, 'reason': '', 'notes': 14, 'tuningCents': -1.3, 'ms': 27217}"
+      "detail": "{'engine': 'basic-pitch', 'backend': 'webgl', 'fallback': False, 'reason': '', 'notes': 14, 'tuningCents': -1.3, 'ms': 27270}"
     },
     {
       "check": "desktop: offline model files served from cache",
@@ -477,22 +477,22 @@
     {
       "check": "mobile: AI Basic Pitch engine transcribed the hum",
       "ok": true,
-      "detail": "{'engine': 'basic-pitch', 'backend': 'webgl', 'fallback': False, 'reason': '', 'notes': 14, 'tuningCents': -1.3, 'ms': 25393}"
+      "detail": "{'engine': 'basic-pitch', 'backend': 'webgl', 'fallback': False, 'reason': '', 'notes': 14, 'tuningCents': -1.3, 'ms': 26432}"
     },
     {
       "check": "mobile: AI inference ran, no YIN fallback",
       "ok": true,
-      "detail": "{'engine': 'basic-pitch', 'backend': 'webgl', 'fallback': False, 'reason': '', 'notes': 14, 'tuningCents': -1.3, 'ms': 25393}"
+      "detail": "{'engine': 'basic-pitch', 'backend': 'webgl', 'fallback': False, 'reason': '', 'notes': 14, 'tuningCents': -1.3, 'ms': 26432}"
     },
     {
       "check": "mobile: AI backend is WebGL (or CPU fallback)",
       "ok": true,
-      "detail": "{'engine': 'basic-pitch', 'backend': 'webgl', 'fallback': False, 'reason': '', 'notes': 14, 'tuningCents': -1.3, 'ms': 25393}"
+      "detail": "{'engine': 'basic-pitch', 'backend': 'webgl', 'fallback': False, 'reason': '', 'notes': 14, 'tuningCents': -1.3, 'ms': 26432}"
     },
     {
       "check": "mobile: AI found exactly the 14 sample notes",
       "ok": true,
-      "detail": "14 notes, {'engine': 'basic-pitch', 'backend': 'webgl', 'fallback': False, 'reason': '', 'notes': 14, 'tuningCents': -1.3, 'ms': 25393}"
+      "detail": "14 notes, {'engine': 'basic-pitch', 'backend': 'webgl', 'fallback': False, 'reason': '', 'notes': 14, 'tuningCents': -1.3, 'ms': 26432}"
     },
     {
       "check": "mobile: AI runtime + weights loaded from local vendor files",
@@ -762,7 +762,7 @@
     {
       "check": "mobile: playback progress moves",
       "ok": true,
-      "detail": "7.40091%"
+      "detail": "7.31383%"
     },
     {
       "check": "mobile: recording save enabled after analysis",
@@ -917,12 +917,12 @@
     {
       "check": "desktop: recording transcribed by the AI model",
       "ok": true,
-      "detail": "{'engine': 'basic-pitch', 'backend': 'webgl', 'fallback': False, 'reason': '', 'notes': 13, 'tuningCents': -1.5, 'ms': 22296}"
+      "detail": "{'engine': 'basic-pitch', 'backend': 'webgl', 'fallback': False, 'reason': '', 'notes': 13, 'tuningCents': -1.5, 'ms': 22876}"
     },
     {
       "check": "desktop: earphone option schedules clicks past the downbeat",
       "ok": true,
-      "detail": "{'clicks': 244, 'start': 36.55036281179138, 'last': 156.05, 'during': True}"
+      "detail": "{'clicks': 244, 'start': 37.101836734693876, 'last': 156.602, 'during': True}"
     },
     {
       "check": "desktop: visual beat hides when recording stops",
@@ -937,7 +937,7 @@
     {
       "check": "fallback: AI runtime failure falls back to the YIN engine",
       "ok": true,
-      "detail": "{'engine': 'yin', 'backend': '', 'fallback': True, 'reason': 'Failed to fetch dynamically imported module: http://127.0.0.1:8931/web/vendor/basic-pitch/basic-pitch.bundle.js', 'notes': 14, 'tuningCents': 1.2, 'ms': 257}"
+      "detail": "{'engine': 'yin', 'backend': '', 'fallback': True, 'reason': 'Failed to fetch dynamically imported module: http://127.0.0.1:8931/web/vendor/basic-pitch/basic-pitch.bundle.js', 'notes': 14, 'tuningCents': 1.2, 'ms': 267}"
     },
     {
       "check": "fallback: fallback still produces a score",
@@ -947,7 +947,7 @@
     {
       "check": "fallback: fallback reason is recorded",
       "ok": true,
-      "detail": "{'engine': 'yin', 'backend': '', 'fallback': True, 'reason': 'Failed to fetch dynamically imported module: http://127.0.0.1:8931/web/vendor/basic-pitch/basic-pitch.bundle.js', 'notes': 14, 'tuningCents': 1.2, 'ms': 257}"
+      "detail": "{'engine': 'yin', 'backend': '', 'fallback': True, 'reason': 'Failed to fetch dynamically imported module: http://127.0.0.1:8931/web/vendor/basic-pitch/basic-pitch.bundle.js', 'notes': 14, 'tuningCents': 1.2, 'ms': 267}"
     },
     {
       "check": "fallback: fallback is announced to the user",
