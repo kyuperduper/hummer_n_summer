@@ -634,9 +634,9 @@ export async function analyzeHumAI(input, {
       const fallback = analyzeHum(input, { minDur, ...opts });
       return fallback.notes.length
         ? { ...fallback, engine: 'yin', fallback: true, fallbackReason: 'AI 모델이 멜로디를 찾지 못했습니다', aiFrames: result.frames }
-        : { ...result, octaveFixes: 0, gate: null, onset: 0 };
+        : { ...result, octaveFixes: result.octaveFixes || 0, gate: null, onset: 0 };
     }
-    return { ...result, octaveFixes: 0, gate: null, onset: result.notes[0].start, backend: runtime.backend };
+    return { ...result, octaveFixes: result.octaveFixes || 0, gate: null, onset: result.notes[0].start, backend: runtime.backend };
   } catch (err) {
     const fallback = analyzeHum(input, { minDur, ...opts });
     return { ...fallback, engine: 'yin', fallback: true, fallbackReason: (err && err.message) || String(err) };
