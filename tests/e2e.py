@@ -93,6 +93,67 @@ def start_state(page):
     return page.inner_text('#start-state')
 
 
+def run_reference(page, label, errs):
+    """Reference pitch ('도') button: label follows the key, octave toggle."""
+    page.click('[data-tab="sound"]')
+    page.wait_for_timeout(150)
+    check(f'{label}: reference button visible', page.is_visible('#btn-reference'))
+    check(f'{label}: reference label starts on the key tonic', page.inner_text('#reference-note') == 'C4',
+          page.inner_text('#reference-note'))
+
+    page.click('#btn-reference')
+    page.wait_for_timeout(250)
+    midi = page.evaluate("() => window.__humscore.state.lastReferenceMidi")
+    check(f'{label}: reference sounds C4 in C major', midi == 60, midi)
+
+    page.click('#ref-octave-seg button[data-ref-oct="3"]')
+    page.wait_for_timeout(150)
+    check(f'{label}: octave toggle drops the label to C3', page.inner_text('#reference-note') == 'C3',
+          page.inner_text('#reference-note'))
+    page.click('#btn-reference')
+    page.wait_for_timeout(200)
+    midi = page.evaluate("() => window.__humscore.state.lastReferenceMidi")
+    check(f'{label}: low reference sounds C3', midi == 48, midi)
+    page.click('#ref-octave-seg button[data-ref-oct="4"]')
+    page.wait_for_timeout(150)
+
+    page.select_option('#key-select', 'G|major')
+    page.wait_for_timeout(250)
+    check(f'{label}: reference label follows the key to G4', page.inner_text('#reference-note') == 'G4',
+          page.inner_text('#reference-note'))
+    page.click('#btn-reference')
+    page.wait_for_timeout(200)
+    midi = page.evaluate("() => window.__humscore.state.lastReferenceMidi")
+    check(f'{label}: reference sounds G4 after the key change', midi == 67, midi)
+
+    page.click('#ref-octave-seg button[data-ref-oct="3"]')
+    page.wait_for_timeout(150)
+    page.click('#btn-reference')
+    page.wait_for_timeout(200)
+    midi = page.evaluate("() => window.__humscore.state.lastReferenceMidi")
+    check(f'{label}: G4/G3 octave toggle changes the pitch', midi == 55, midi)
+    page.click('#ref-octave-seg button[data-ref-oct="4"]')
+
+    page.select_option('#key-select', 'Eb|major')
+    page.wait_for_timeout(250)
+    flat = page.evaluate("() => [document.querySelector('#reference-note').textContent, window.__humscore.referenceMidi()]")
+    check(f'{label}: flat key keeps its spelling (Eb4)', flat[0] == 'Eb4' and flat[1] == 63, str(flat))
+
+    page.select_option('#key-select', 'A|minor')
+    page.wait_for_timeout(250)
+    minor = page.evaluate("() => [document.querySelector('#reference-note').textContent, window.__humscore.referenceMidi()]")
+    check(f'{label}: minor key references its own tonic (A4)', minor[0] == 'A4' and minor[1] == 69, str(minor))
+
+    page.select_option('#key-select', 'C|major')
+    page.wait_for_timeout(250)
+    check(f'{label}: reference back to C4', page.inner_text('#reference-note') == 'C4',
+          page.inner_text('#reference-note'))
+    check(f'{label}: reference did not disturb the score', note_count(page) >= 12, note_count(page))
+    overflow = page.evaluate('() => document.documentElement.scrollWidth - window.innerWidth')
+    check(f'{label}: reference row fits without overflow', overflow <= 0, f'{overflow}px')
+    check(f'{label}: reference adds no console errors', len(errs) == 0, '; '.join(errs[:3]) if errs else 'clean')
+
+
 def set_offset(page, value):
     page.click(f'#start-steps button[data-offset="{value}"]')
     page.wait_for_function(
@@ -209,6 +270,8 @@ def run_common(page, label, mobile):
     overflow = page.evaluate('() => document.documentElement.scrollWidth - window.innerWidth')
     check(f'{label}: no horizontal overflow', overflow <= 0, f'{overflow}px')
     check(f'{label}: empty state visible', page.is_visible('#empty-state'))
+    check(f'{label}: recording save waits for a recording',
+          page.evaluate("() => document.querySelector('#btn-save-wav').disabled"))
 
     # --- hum → score -------------------------------------------------------
     analyse_sample(page)
@@ -244,6 +307,9 @@ def run_common(page, label, mobile):
     oct_after = page.evaluate("() => window.__humscore.editor.project.octaveShift")
     check(f'{label}: octave shift control', oct_after == oct_before + 1, f'{oct_before} -> {oct_after}')
     page.click('#oct-down')
+
+    # --- reference pitch (key tonic) and octave toggle ---------------------
+    run_reference(page, label, errs)
 
     # --- note editing ------------------------------------------------------
     page.click('.note-item')
@@ -298,6 +364,28 @@ def run_common(page, label, mobile):
     # --- downloads ---------------------------------------------------------
     page.click('[data-tab="export"]')
     page.wait_for_timeout(250)
+
+    # --- raw recording WAV download ----------------------------------------
+    buffer_rate = page.evaluate("() => window.__humscore.state.audioBuffer && window.__humscore.state.audioBuffer.sampleRate")
+    page.click('[data-tab="sound"]')
+    page.wait_for_timeout(200)
+    check(f'{label}: recording save enabled after analysis',
+          page.evaluate("() => !document.querySelector('#btn-save-wav').disabled"))
+    with page.expect_download() as dl:
+        page.click('#btn-save-wav')
+    wav_path = dl.value.path()
+    wav_bytes = pathlib.Path(wav_path).read_bytes()
+    wav_ok = (wav_bytes[:4] == b'RIFF' and wav_bytes[8:12] == b'WAVE'
+              and int.from_bytes(wav_bytes[22:24], 'little') == 1
+              and int.from_bytes(wav_bytes[24:28], 'little') == buffer_rate
+              and len(wav_bytes) > 8000)
+    check(f'{label}: recording WAV download', wav_ok,
+          f'{len(wav_bytes)} bytes, {buffer_rate} Hz, {dl.value.suggested_filename}')
+    check(f'{label}: WAV keeps the recording length',
+          int.from_bytes(wav_bytes[40:44], 'little') == len(wav_bytes) - 44,
+          int.from_bytes(wav_bytes[40:44], 'little'))
+    page.click('[data-tab="export"]')
+    page.wait_for_timeout(200)
     with page.expect_download() as dl:
         page.click('#btn-midi')
     midi_path = dl.value.path()

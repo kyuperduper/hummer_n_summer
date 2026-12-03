@@ -247,4 +247,17 @@ export class ScorePlayer {
     // voices clean themselves up; trim old nodes occasionally
     if (this.nodes.length > 400) this.nodes = this.nodes.slice(-200);
   }
+
+  /**
+   * Sound the key's tonic as a reference pitch to hum against: one soft piano
+   * tone held a little over a second, independent of the score playback state.
+   */
+  reference(midi, { tone = 'piano', duration = 1.2 } = {}) {
+    this.ensureContext();
+    const ctx = this.ctx;
+    const when = ctx.currentTime + 0.01;
+    const voice = this.voice(midi, when, duration, 0.9, tone);
+    if (this.nodes.length > 400) this.nodes = this.nodes.slice(-200);
+    return voice;
+  }
 }

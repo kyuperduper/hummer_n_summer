@@ -1,6 +1,6 @@
 {
-  "checks": 116,
-  "passed": 116,
+  "checks": 152,
+  "passed": 152,
   "failed": 0,
   "failures": [],
   "results": [
@@ -26,6 +26,11 @@
     },
     {
       "check": "desktop: empty state visible",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "desktop: recording save waits for a recording",
       "ok": true,
       "detail": ""
     },
@@ -155,6 +160,76 @@
       "detail": "0 -> 1"
     },
     {
+      "check": "desktop: reference button visible",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "desktop: reference label starts on the key tonic",
+      "ok": true,
+      "detail": "C4"
+    },
+    {
+      "check": "desktop: reference sounds C4 in C major",
+      "ok": true,
+      "detail": "60"
+    },
+    {
+      "check": "desktop: octave toggle drops the label to C3",
+      "ok": true,
+      "detail": "C3"
+    },
+    {
+      "check": "desktop: low reference sounds C3",
+      "ok": true,
+      "detail": "48"
+    },
+    {
+      "check": "desktop: reference label follows the key to G4",
+      "ok": true,
+      "detail": "G4"
+    },
+    {
+      "check": "desktop: reference sounds G4 after the key change",
+      "ok": true,
+      "detail": "67"
+    },
+    {
+      "check": "desktop: G4/G3 octave toggle changes the pitch",
+      "ok": true,
+      "detail": "55"
+    },
+    {
+      "check": "desktop: flat key keeps its spelling (Eb4)",
+      "ok": true,
+      "detail": "['Eb4', 63]"
+    },
+    {
+      "check": "desktop: minor key references its own tonic (A4)",
+      "ok": true,
+      "detail": "['A4', 69]"
+    },
+    {
+      "check": "desktop: reference back to C4",
+      "ok": true,
+      "detail": "C4"
+    },
+    {
+      "check": "desktop: reference did not disturb the score",
+      "ok": true,
+      "detail": "14"
+    },
+    {
+      "check": "desktop: reference row fits without overflow",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "check": "desktop: reference adds no console errors",
+      "ok": true,
+      "detail": "clean"
+    },
+    {
       "check": "desktop: note selection",
       "ok": true,
       "detail": ""
@@ -202,7 +277,22 @@
     {
       "check": "desktop: playback progress moves",
       "ok": true,
-      "detail": "7.31383%"
+      "detail": "7.40091%"
+    },
+    {
+      "check": "desktop: recording save enabled after analysis",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "desktop: recording WAV download",
+      "ok": true,
+      "detail": "934964 bytes, 44100 Hz, 작은 별-recording.wav"
+    },
+    {
+      "check": "desktop: WAV keeps the recording length",
+      "ok": true,
+      "detail": "934920"
     },
     {
       "check": "desktop: MIDI download",
@@ -267,7 +357,7 @@
     {
       "check": "desktop: screenshot saved",
       "ok": true,
-      "detail": "/workspace/screenshots/humscore-desktop.png"
+      "detail": "/workspace/humscore/screenshots/humscore-desktop.png"
     },
     {
       "check": "desktop: no overflow after editing",
@@ -306,6 +396,11 @@
     },
     {
       "check": "mobile: empty state visible",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "mobile: recording save waits for a recording",
       "ok": true,
       "detail": ""
     },
@@ -435,6 +530,76 @@
       "detail": "0 -> 1"
     },
     {
+      "check": "mobile: reference button visible",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "mobile: reference label starts on the key tonic",
+      "ok": true,
+      "detail": "C4"
+    },
+    {
+      "check": "mobile: reference sounds C4 in C major",
+      "ok": true,
+      "detail": "60"
+    },
+    {
+      "check": "mobile: octave toggle drops the label to C3",
+      "ok": true,
+      "detail": "C3"
+    },
+    {
+      "check": "mobile: low reference sounds C3",
+      "ok": true,
+      "detail": "48"
+    },
+    {
+      "check": "mobile: reference label follows the key to G4",
+      "ok": true,
+      "detail": "G4"
+    },
+    {
+      "check": "mobile: reference sounds G4 after the key change",
+      "ok": true,
+      "detail": "67"
+    },
+    {
+      "check": "mobile: G4/G3 octave toggle changes the pitch",
+      "ok": true,
+      "detail": "55"
+    },
+    {
+      "check": "mobile: flat key keeps its spelling (Eb4)",
+      "ok": true,
+      "detail": "['Eb4', 63]"
+    },
+    {
+      "check": "mobile: minor key references its own tonic (A4)",
+      "ok": true,
+      "detail": "['A4', 69]"
+    },
+    {
+      "check": "mobile: reference back to C4",
+      "ok": true,
+      "detail": "C4"
+    },
+    {
+      "check": "mobile: reference did not disturb the score",
+      "ok": true,
+      "detail": "14"
+    },
+    {
+      "check": "mobile: reference row fits without overflow",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "check": "mobile: reference adds no console errors",
+      "ok": true,
+      "detail": "clean"
+    },
+    {
       "check": "mobile: note selection",
       "ok": true,
       "detail": ""
@@ -482,7 +647,22 @@
     {
       "check": "mobile: playback progress moves",
       "ok": true,
-      "detail": "7.28481%"
+      "detail": "7.31383%"
+    },
+    {
+      "check": "mobile: recording save enabled after analysis",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "mobile: recording WAV download",
+      "ok": true,
+      "detail": "934964 bytes, 44100 Hz, 작은 별-recording.wav"
+    },
+    {
+      "check": "mobile: WAV keeps the recording length",
+      "ok": true,
+      "detail": "934920"
     },
     {
       "check": "mobile: MIDI download",
@@ -547,7 +727,7 @@
     {
       "check": "mobile: screenshot saved",
       "ok": true,
-      "detail": "/workspace/screenshots/humscore-mobile.png"
+      "detail": "/workspace/humscore/screenshots/humscore-mobile.png"
     },
     {
       "check": "mobile: no overflow after editing",

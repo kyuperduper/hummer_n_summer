@@ -1,13 +1,14 @@
 /* 허머앤서머 · Hummer & Summer — app shell */
 import {
-  MAJOR_KEYS, MINOR_KEYS, DURATIONS, fifthsFor, midiToPitchClass, measureTicks
+  MAJOR_KEYS, MINOR_KEYS, DURATIONS, fifthsFor, midiToPitchClass, measureTicks,
+  tonicReferenceMidi, referenceLabel
 } from './theory.js';
 import {
   createProject, keyTextKo, summarize, autoOctaveShift, soundingMidi
 } from './project.js';
 import { Editor } from './editor.js';
 import { renderScore, setPlaying, clearPlaying, layoutScore } from './notation.js';
-import { analyzeHum, synthHumWav, encodeWav, chooseTonicMidi } from './pitch.js';
+import { analyzeHum, synthHumWav, encodeWav, chooseTonicMidi, wavFromAudio } from './pitch.js';
 import {
   requantizeNotes, hasRaw, clampOffset, offsetLabel, startSteps, currentLyrics, beatTicks
 } from './reflow.js';
@@ -40,7 +41,10 @@ const state = {
   saveTimer: null,
   lastNoteId: null,
   recordCountdown: null,
-  meter: '4/4'
+  meter: '4/4',
+  refOctave: 4,
+  lastReferenceMidi: null,
+  refTimer: 0
 };
 
 const editor = new Editor(createProject());
@@ -59,6 +63,7 @@ function boot() {
   bindTabs();
   bindTransport();
   bindSoundPanel();
+  bindReference();
   bindEditPanel();
   bindExportPanel();
   bindKeyboard();
@@ -148,6 +153,7 @@ function render() {
   $('#credit-lyricist-input').value = p.lyricist || '';
   $('#credit-composer-input').value = p.composer || '';
 
+  updateReference();
   $('#grid-seg').querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.grid === p.grid));
   $('#strength-seg').querySelectorAll('button').forEach(b => b.classList.toggle('active', Number(b.dataset.strength) === Number(p.quantStrength)));
   const gridLabel = p.grid === '1/4' ? '4분' : p.grid === '1/8' ? '8분' : '16분';
@@ -794,6 +800,61 @@ function onNoteClick(note) {
   }
 }
 
+/* ------------------------- reference pitch / recording ------------------------- */
+
+/** The key's tonic button ("기준음 듣기 · G4") and the raw recording download. */
+function bindReference() {
+  $('#btn-reference').addEventListener('click', playReference);
+  $('#ref-octave-seg').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    state.refOctave = Number(b.dataset.refOct);
+    updateReference();
+  });
+  $('#btn-save-wav').addEventListener('click', saveRecordingWav);
+}
+
+/** Play the current key's tonic as a soft piano tone to hum against. */
+function playReference() {
+  const p = editor.project;
+  const midi = tonicReferenceMidi(p.tonic, state.refOctave);
+  state.lastReferenceMidi = midi;
+  player.reference(midi, { tone: 'piano', duration: 1.2 });
+  const btn = $('#btn-reference');
+  btn.classList.add('is-on');
+  clearTimeout(state.refTimer);
+  state.refTimer = setTimeout(() => btn.classList.remove('is-on'), 280);
+}
+
+/** Keep the reference label, octave toggle and WAV button in step with the key. */
+function updateReference() {
+  const p = editor.project;
+  const label = referenceLabel(p.tonic, state.refOctave);
+  const note = $('#reference-note');
+  if (note) note.textContent = label;
+  const btn = $('#btn-reference');
+  if (btn) btn.setAttribute('aria-label', `${label} 기준음 듣기`);
+  const hint = $('#key-hint');
+  if (hint) hint.textContent = `${p.tonic} ${p.mode === 'minor' ? '단조' : '장조'}`;
+  $$('#ref-octave-seg button').forEach(b => b.classList.toggle('active', Number(b.dataset.refOct) === state.refOctave));
+  const wav = $('#btn-save-wav');
+  if (wav) wav.disabled = !state.audioBuffer;
+}
+
+/** Download the raw recording (not the transcribed score) as a 16-bit WAV. */
+function saveRecordingWav() {
+  const buffer = state.audioBuffer;
+  if (!buffer) {
+    toast('저장할 녹음이 없습니다. 먼저 허밍을 녹음하거나 파일을 불러오세요');
+    return;
+  }
+  const wav = wavFromAudio(buffer);
+  if (!wav) { toast('녹음을 wav로 만들지 못했습니다'); return; }
+  const name = `${safeFilename(editor.project.title, 'hummer-and-summer')}-recording.wav`;
+  downloadBlob(new Blob([wav], { type: 'audio/wav' }), name);
+  toast('녹음 원본을 .wav로 저장했습니다');
+}
+
 function bindEditPanel() {
   const audition = (delta) => {
     const note = editor.selected;
@@ -1223,7 +1284,8 @@ document.addEventListener('visibilitychange', () => {
 
 window.__humscore = {
   editor, player, recorder, state, render, analyzeAudio, buildMidi, buildMusicXML, layoutScore,
-  reflowScore, applyStartOffset, makeStartAtSelection, hasRaw: () => hasRaw(editor.project)
+  reflowScore, applyStartOffset, makeStartAtSelection, hasRaw: () => hasRaw(editor.project),
+  playReference, saveRecordingWav, referenceMidi: () => tonicReferenceMidi(editor.project.tonic, state.refOctave)
 };
 
 boot();

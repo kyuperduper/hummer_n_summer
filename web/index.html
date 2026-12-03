@@ -142,6 +142,19 @@
             <div class="record-hint" id="record-hint">버튼을 누르면 카운트인 뒤 녹음이 시작됩니다</div>
           </div>
 
+          <div class="reference-row">
+            <button id="btn-reference" class="btn ref-btn" aria-label="기준음 듣기">
+              <svg class="ref-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V6l10-2v12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><circle cx="7" cy="18" r="2.4" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="17" cy="16" r="2.4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+              <span>기준음 듣기</span>
+              <b id="reference-note">C4</b>
+            </button>
+            <div class="segmented compact" id="ref-octave-seg" role="group" aria-label="기준음 옥타브">
+              <button data-ref-oct="3">낮게 3</button>
+              <button data-ref-oct="4" class="active">보통 4</button>
+            </div>
+            <button id="btn-save-wav" class="btn small ghost wav-btn" disabled title="방금 녹음한 원본을 .wav 파일로 저장합니다">녹음 저장</button>
+          </div>
+
           <div class="field-row">
             <label class="field grow"><span>BPM</span>
               <div class="input-group"><input id="bpm-input" type="number" min="40" max="220" step="1" value="96" inputmode="numeric"><button id="tap-tempo" class="mini" type="button">탭</button></div>

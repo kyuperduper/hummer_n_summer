@@ -31,9 +31,10 @@ export const TICKS_WHOLE = 192;
 export function parsePitchName(name) {
   const m = /^([A-G])([#b]{0,2})$/.exec(String(name || '').trim());
   if (!m) return null;
-  let pc = LETTER_PC[m[1]];
-  for (const ch of m[2]) pc += ch === '#' ? 1 : -1;
-  return { letter: m[1], alter: (pc - LETTER_PC[m[1]] + 24) % 12 > 6 ? (pc - LETTER_PC[m[1]] - 12) : (pc - LETTER_PC[m[1]]), pc: ((pc % 12) + 12) % 12 };
+  const base = LETTER_PC[m[1]];
+  let alter = 0;
+  for (const ch of m[2]) alter += ch === '#' ? 1 : -1;
+  return { letter: m[1], alter, pc: ((base + alter) % 12 + 12) % 12 };
 }
 
 export function pitchClass(name) {
@@ -91,6 +92,24 @@ export function midiOf(letter, alter = 0, octave = 4) {
 
 export function tonicMidiOf(name, octave = 4) {
   return midiOf(parsePitchName(name).letter, parsePitchName(name).alter, octave);
+}
+
+/**
+ * Reference pitch for a key's tonic as it is sung, not as it is engraved:
+ * octave 4 is a comfortable middle voice, octave 3 suits a low male hum.
+ * The key's own spelling is kept, so Eb stays Eb (D# would sound the same).
+ */
+export function tonicReferenceMidi(tonic, octave = 4) {
+  const p = parsePitchName(tonic);
+  if (!p) return midiOf('C', 0, octave);
+  return midiOf(p.letter, p.alter, octave);
+}
+
+/** Label for a reference pitch, e.g. "Eb3" or "G4". */
+export function referenceLabel(tonic, octave = 4) {
+  const p = parsePitchName(tonic);
+  const name = p ? p.letter + accidentalText(p.alter) : 'C';
+  return `${name}${octave}`;
 }
 
 /**

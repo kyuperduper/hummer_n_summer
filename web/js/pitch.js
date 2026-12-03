@@ -674,3 +674,13 @@ export function encodeWav(samples, sampleRate = 44100, channels = 1) {
   }
   return buffer;
 }
+
+/**
+ * Wrap any audio input (AudioBuffer, {samples, sampleRate} or Float32Array)
+ * into a 16-bit mono WAV file, downmixing stereo recordings first.
+ */
+export function wavFromAudio(input) {
+  const mono = toMono(input);
+  if (!mono || !mono.samples) return null;
+  return encodeWav(mono.samples, mono.sampleRate, 1);
+}
