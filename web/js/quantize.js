@@ -14,6 +14,87 @@ export function secondsToTicks(sec, bpm) {
   return sec * (bpm / 60) * TICKS_QUARTER;
 }
 
+/* --------------------------------- tempo --------------------------------- */
+
+/** The rhythm grid a sung melody is expected to keep: eighth notes. */
+const TEMPO_GRID = 0.5;
+/** How far off the grid (in beats) an onset still counts as on it. */
+const TEMPO_ON_GRID = 0.12;
+
+/** Distance of a value in beats from the nearest eighth-note grid point. */
+function gridDistance(units) {
+  return Math.min(0.24, Math.abs(units - Math.round(units / TEMPO_GRID) * TEMPO_GRID));
+}
+
+function medianOf(values) {
+  const list = values.slice().sort((a, b) => a - b);
+  if (!list.length) return NaN;
+  const mid = list.length >> 1;
+  return list.length % 2 ? list[mid] : (list[mid - 1] + list[mid]) / 2;
+}
+
+/** One candidate tempo's cost: grid error plus the 16th/dotted-eighth share. */
+function tempoCost(events, iois, t0, bpm) {
+  const beat = 60 / bpm;
+  const n = events.length;
+  let onsetErr = 0;
+  let onsetOff = 0;
+  let durErr = 0;
+  let durOff = 0;
+  for (const e of events) {
+    const on = gridDistance((e.start - t0) / beat);
+    onsetErr += on * on;
+    if (on > TEMPO_ON_GRID) onsetOff += 1;
+    const du = gridDistance(e.dur / beat);
+    durErr += du * du;
+    if (du > TEMPO_ON_GRID) durOff += 1;
+  }
+  // A note value well under half a beat at the chosen tempo means the tempo is
+  // too fast (the melody is all 16ths); a very long one means it is too slow.
+  const medU = medianOf(iois.map((g) => g / beat));
+  const tooFast = Math.max(0, 0.45 - medU) * 0.3;
+  const tooSlow = Math.max(0, medU - 2) * 0.05;
+  return onsetErr / n + 0.5 * (durErr / n) + 0.06 * (onsetOff + durOff) / n + tooFast + tooSlow;
+}
+
+/**
+ * Estimate the tempo a hummed melody was sung at, in BPM.
+ *
+ * A hummed take has no click, so the tempo is the one that makes the notes look
+ * like music: every candidate BPM between `minBpm` and `maxBpm` is tried and its
+ * onsets and lengths are measured against an eighth-note grid anchored on the
+ * first onset. A singer keeps eighths and quarters, so onsets and lengths that
+ * fall *between* those grid points (16ths, dotted eighths — what a wrong tempo
+ * produces) are counted and penalised. Rests longer than `maxRest` separate
+ * phrases and say nothing about tempo, so their intervals are left out.
+ *
+ * @param {Array<{start:number,dur:number}>} events raw notes in seconds
+ * @param {{minBpm?:number,maxBpm?:number,maxRest?:number}} [opts]
+ * @returns {number|null} integer BPM, or null when the take is too short
+ */
+export function estimateBpm(events, { minBpm = 64, maxBpm = 136, maxRest = 1.5 } = {}) {
+  const list = (events || [])
+    .filter((e) => e && isFinite(e.start) && isFinite(e.dur) && e.dur > 0)
+    .sort((a, b) => a.start - b.start);
+  if (list.length < 3) return null;
+  const iois = [];
+  for (let i = 1; i < list.length; i++) {
+    const gap = list[i].start - list[i - 1].start;
+    if (gap > 0 && gap <= maxRest) iois.push(gap);
+  }
+  if (iois.length < 2) return null;
+  const lo = Math.max(30, Math.round(minBpm));
+  const hi = Math.max(lo, Math.min(300, Math.round(maxBpm)));
+  const t0 = list[0].start;
+  let bestBpm = lo;
+  let bestCost = Infinity;
+  for (let bpm = lo; bpm <= hi; bpm++) {
+    const cost = tempoCost(list, iois, t0, bpm);
+    if (cost < bestCost - 1e-9) { bestCost = cost; bestBpm = bpm; }
+  }
+  return bestBpm;
+}
+
 export function ticksToSeconds(ticks, bpm) {
   return ticks / TICKS_QUARTER * (60 / bpm);
 }

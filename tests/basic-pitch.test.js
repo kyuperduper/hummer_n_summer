@@ -51,7 +51,7 @@ test('the app, engine and service worker only reference the local vendor path', 
   assert.match(engine, /\.\.\/vendor\/basic-pitch\/basic-pitch\.bundle\.js/);
   assert.match(engine, /\.\.\/vendor\/basic-pitch\/model\/model\.json/);
   const sw = fs.readFileSync(path.join(ROOT, 'web', 'sw.js'), 'utf8');
-  assert.match(sw, /hummer-summer-v7/);
+  assert.match(sw, /hummer-summer-v8/);
   for (const asset of ['basic-pitch.bundle.js', 'model/model.json', 'model/group1-shard1of1.bin']) {
     assert.ok(sw.includes(`./vendor/basic-pitch/${asset}`), `${asset} precached`);
   }
@@ -163,6 +163,26 @@ test('a real semitone change still starts a new note', () => {
   for (let i = 0; i < 40; i++) frames.push(frameAt(50));
   const decoded = decodeBasicPitch(track(frames), { minDur: 0.075 });
   assert.deepEqual(decoded.notes.map((n) => Math.round(n.midiFloat)), [47, 50]);
+});
+
+test('F3 → G3 stays two notes: the F#3 slide between them is not scored', () => {
+  // Humming from F3 up to G3 the voice passes through F#3, and the model hears
+  // it for a moment. That in-between note is the slide, not a note to print:
+  // it must not become F3 → F#3 → G3.
+  const frames = [];
+  for (let i = 0; i < 40; i++) frames.push(frameAt(53));  // F3
+  for (let i = 0; i < 16; i++) frames.push(frameAt(54));  // the slide (~0.19 s)
+  for (let i = 0; i < 40; i++) frames.push(frameAt(55));  // G3
+  const decoded = decodeBasicPitch(track(frames), { minDur: 0.075 });
+  assert.deepEqual(decoded.notes.map((n) => Math.round(n.midiFloat)), [53, 55],
+    `got ${decoded.notes.map((n) => Math.round(n.midiFloat))}`);
+  // The two notes share the slide's time: no gap opens where the F#3 was.
+  const [f, g] = decoded.notes;
+  assert.ok(Math.abs(g.start - (f.start + f.dur)) <= 0.012, `gap ${g.start - (f.start + f.dur)}`);
+  // Without the slide absorption the decoder does print the middle note.
+  const raw = decodeBasicPitch(track(frames), { minDur: 0.075, glideMax: 0 });
+  assert.deepEqual(raw.notes.map((n) => Math.round(n.midiFloat)), [53, 54, 55],
+    'the slide is a real decode elsewhere — this test guards the absorption');
 });
 
 test('the decoder keeps one melody line through harmonic ghosts', () => {

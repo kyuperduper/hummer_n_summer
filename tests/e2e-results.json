@@ -1,6 +1,6 @@
 {
-  "checks": 184,
-  "passed": 184,
+  "checks": 190,
+  "passed": 190,
   "failed": 0,
   "failures": [],
   "results": [
@@ -42,22 +42,22 @@
     {
       "check": "desktop: AI Basic Pitch engine transcribed the hum",
       "ok": true,
-      "detail": "{'engine': 'basic-pitch', 'backend': 'webgl', 'fallback': False, 'reason': '', 'notes': 14, 'tuningCents': -1.3, 'ms': 36715}"
+      "detail": "{'engine': 'basic-pitch', 'backend': 'webgl', 'fallback': False, 'reason': '', 'notes': 14, 'tuningCents': -1.3, 'ms': 26389}"
     },
     {
       "check": "desktop: AI inference ran, no YIN fallback",
       "ok": true,
-      "detail": "{'engine': 'basic-pitch', 'backend': 'webgl', 'fallback': False, 'reason': '', 'notes': 14, 'tuningCents': -1.3, 'ms': 36715}"
+      "detail": "{'engine': 'basic-pitch', 'backend': 'webgl', 'fallback': False, 'reason': '', 'notes': 14, 'tuningCents': -1.3, 'ms': 26389}"
     },
     {
       "check": "desktop: AI backend is WebGL (or CPU fallback)",
       "ok": true,
-      "detail": "{'engine': 'basic-pitch', 'backend': 'webgl', 'fallback': False, 'reason': '', 'notes': 14, 'tuningCents': -1.3, 'ms': 36715}"
+      "detail": "{'engine': 'basic-pitch', 'backend': 'webgl', 'fallback': False, 'reason': '', 'notes': 14, 'tuningCents': -1.3, 'ms': 26389}"
     },
     {
       "check": "desktop: AI found exactly the 14 sample notes",
       "ok": true,
-      "detail": "14 notes, {'engine': 'basic-pitch', 'backend': 'webgl', 'fallback': False, 'reason': '', 'notes': 14, 'tuningCents': -1.3, 'ms': 36715}"
+      "detail": "14 notes, {'engine': 'basic-pitch', 'backend': 'webgl', 'fallback': False, 'reason': '', 'notes': 14, 'tuningCents': -1.3, 'ms': 26389}"
     },
     {
       "check": "desktop: AI runtime + weights loaded from local vendor files",
@@ -163,6 +163,21 @@
       "check": "desktop: grid change re-fits the score",
       "ok": true,
       "detail": "1/8"
+    },
+    {
+      "check": "desktop: analysis recorded the tempo it estimated",
+      "ok": true,
+      "detail": "96"
+    },
+    {
+      "check": "desktop: \"속도 맞춤\" refits the score to the sung tempo",
+      "ok": true,
+      "detail": "{'bpm': 96, 'toast': '원본 녹음 속도 ♩=96에 맞췄습니다'}"
+    },
+    {
+      "check": "desktop: \"속도 맞춤\" says which tempo it used",
+      "ok": true,
+      "detail": "원본 녹음 속도 ♩=96에 맞췄습니다"
     },
     {
       "check": "desktop: start point leaves no console errors",
@@ -312,7 +327,7 @@
     {
       "check": "desktop: playback progress moves",
       "ok": true,
-      "detail": "7.48798%"
+      "detail": "7.28481%"
     },
     {
       "check": "desktop: recording save enabled after analysis",
@@ -412,7 +427,7 @@
     {
       "check": "desktop: offline AI transcription with the real model",
       "ok": true,
-      "detail": "{'engine': 'basic-pitch', 'backend': 'webgl', 'fallback': False, 'reason': '', 'notes': 14, 'tuningCents': -1.3, 'ms': 31908}"
+      "detail": "{'engine': 'basic-pitch', 'backend': 'webgl', 'fallback': False, 'reason': '', 'notes': 14, 'tuningCents': -1.3, 'ms': 27217}"
     },
     {
       "check": "desktop: offline model files served from cache",
@@ -462,22 +477,22 @@
     {
       "check": "mobile: AI Basic Pitch engine transcribed the hum",
       "ok": true,
-      "detail": "{'engine': 'basic-pitch', 'backend': 'webgl', 'fallback': False, 'reason': '', 'notes': 14, 'tuningCents': -1.3, 'ms': 28009}"
+      "detail": "{'engine': 'basic-pitch', 'backend': 'webgl', 'fallback': False, 'reason': '', 'notes': 14, 'tuningCents': -1.3, 'ms': 25393}"
     },
     {
       "check": "mobile: AI inference ran, no YIN fallback",
       "ok": true,
-      "detail": "{'engine': 'basic-pitch', 'backend': 'webgl', 'fallback': False, 'reason': '', 'notes': 14, 'tuningCents': -1.3, 'ms': 28009}"
+      "detail": "{'engine': 'basic-pitch', 'backend': 'webgl', 'fallback': False, 'reason': '', 'notes': 14, 'tuningCents': -1.3, 'ms': 25393}"
     },
     {
       "check": "mobile: AI backend is WebGL (or CPU fallback)",
       "ok": true,
-      "detail": "{'engine': 'basic-pitch', 'backend': 'webgl', 'fallback': False, 'reason': '', 'notes': 14, 'tuningCents': -1.3, 'ms': 28009}"
+      "detail": "{'engine': 'basic-pitch', 'backend': 'webgl', 'fallback': False, 'reason': '', 'notes': 14, 'tuningCents': -1.3, 'ms': 25393}"
     },
     {
       "check": "mobile: AI found exactly the 14 sample notes",
       "ok": true,
-      "detail": "14 notes, {'engine': 'basic-pitch', 'backend': 'webgl', 'fallback': False, 'reason': '', 'notes': 14, 'tuningCents': -1.3, 'ms': 28009}"
+      "detail": "14 notes, {'engine': 'basic-pitch', 'backend': 'webgl', 'fallback': False, 'reason': '', 'notes': 14, 'tuningCents': -1.3, 'ms': 25393}"
     },
     {
       "check": "mobile: AI runtime + weights loaded from local vendor files",
@@ -583,6 +598,21 @@
       "check": "mobile: grid change re-fits the score",
       "ok": true,
       "detail": "1/8"
+    },
+    {
+      "check": "mobile: analysis recorded the tempo it estimated",
+      "ok": true,
+      "detail": "96"
+    },
+    {
+      "check": "mobile: \"속도 맞춤\" refits the score to the sung tempo",
+      "ok": true,
+      "detail": "{'bpm': 96, 'toast': '원본 녹음 속도 ♩=96에 맞췄습니다'}"
+    },
+    {
+      "check": "mobile: \"속도 맞춤\" says which tempo it used",
+      "ok": true,
+      "detail": "원본 녹음 속도 ♩=96에 맞췄습니다"
     },
     {
       "check": "mobile: start point leaves no console errors",
@@ -732,7 +762,7 @@
     {
       "check": "mobile: playback progress moves",
       "ok": true,
-      "detail": "7.28481%"
+      "detail": "7.40091%"
     },
     {
       "check": "mobile: recording save enabled after analysis",
@@ -852,12 +882,12 @@
     {
       "check": "desktop: click bus is closed once the take starts",
       "ok": true,
-      "detail": "{'metroBus': True, 'clicks': [0.191, 0.816, 1.441, 2.066], 'start': 2.6906349206349205, 'during': False, 'mode': '녹음 중'}"
+      "detail": "{'metroBus': True, 'clicks': [0.182, 0.807, 1.432, 2.057], 'start': 2.6819274376417233, 'during': False, 'mode': '녹음 중'}"
     },
     {
       "check": "desktop: no click is scheduled at or after the downbeat",
       "ok": true,
-      "detail": "[0.191, 0.816, 1.441, 2.066]"
+      "detail": "[0.182, 0.807, 1.432, 2.057]"
     },
     {
       "check": "desktop: visual beat says recording",
@@ -887,12 +917,12 @@
     {
       "check": "desktop: recording transcribed by the AI model",
       "ok": true,
-      "detail": "{'engine': 'basic-pitch', 'backend': 'webgl', 'fallback': False, 'reason': '', 'notes': 13, 'tuningCents': -1.5, 'ms': 25133}"
+      "detail": "{'engine': 'basic-pitch', 'backend': 'webgl', 'fallback': False, 'reason': '', 'notes': 13, 'tuningCents': -1.5, 'ms': 22296}"
     },
     {
       "check": "desktop: earphone option schedules clicks past the downbeat",
       "ok": true,
-      "detail": "{'clicks': 244, 'start': 39.42092970521542, 'last': 158.921, 'during': True}"
+      "detail": "{'clicks': 244, 'start': 36.55036281179138, 'last': 156.05, 'during': True}"
     },
     {
       "check": "desktop: visual beat hides when recording stops",

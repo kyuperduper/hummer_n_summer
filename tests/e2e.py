@@ -254,6 +254,17 @@ def run_start_point(page, label, errs):
     grid = page.evaluate("() => window.__humscore.editor.project.grid")
     check(f'{label}: grid change re-fits the score', grid == '1/8' and note_count(page) >= 12, grid)
     page.click('#grid-seg button[data-grid="1/16"]')
+
+    # --- "속도 맞춤": fit the score back to the tempo the take was hummed at ---
+    est = page.evaluate("() => window.__humscore.editor.project.raw.estimatedBpm")
+    check(f'{label}: analysis recorded the tempo it estimated', isinstance(est, int) and 64 <= est <= 136, est)
+    page.click('#bpm-fit')
+    page.wait_for_timeout(800)
+    fit = page.evaluate("""() => ({ bpm: window.__humscore.editor.project.bpm,
+                                     toast: (document.querySelector('#toast') || {}).textContent || '' })""")
+    check(f'{label}: "속도 맞춤" refits the score to the sung tempo', fit['bpm'] == est, str(fit))
+    check(f'{label}: "속도 맞춤" says which tempo it used', '속도' in fit['toast'], fit['toast'])
+
     page.fill('#bpm-input', '96')
     page.dispatch_event('#bpm-input', 'change')
     page.wait_for_timeout(600)

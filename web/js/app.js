@@ -11,8 +11,9 @@ import { renderScore, setPlaying, clearPlaying, layoutScore } from './notation.j
 import { synthHumWav, encodeWav, chooseTonicMidi, wavFromAudio } from './pitch.js';
 import { analyzeHumAI } from './basic-pitch-engine.js';
 import {
-  requantizeNotes, hasRaw, clampOffset, offsetLabel, startSteps, currentLyrics, beatTicks
+  requantizeNotes, hasRaw, clampOffset, offsetLabel, startSteps, currentLyrics, beatTicks, rawEventsFrom
 } from './reflow.js';
+import { estimateBpm } from './quantize.js';
 import { ScorePlayer, TONES } from './player.js';
 import { Recorder } from './recorder.js';
 import * as store from './storage.js';
@@ -47,7 +48,9 @@ const state = {
   refOctave: 4,
   lastReferenceMidi: null,
   refTimer: 0,
-  lastAnalysis: null
+  lastAnalysis: null,
+  // Set once the user picks a tempo themselves; a new take then keeps it.
+  bpmManual: false
 };
 
 const editor = new Editor(createProject());
@@ -347,8 +350,8 @@ function bindTransport() {
     $('#metronome-check').checked = state.metronome;
     if (state.playing) { stopPlayback(); startPlayback(); }
   });
-  $('#bpm-minus').addEventListener('click', () => { editor.setBpm(editor.project.bpm - 4); maybeReflow('BPM'); });
-  $('#bpm-plus').addEventListener('click', () => { editor.setBpm(editor.project.bpm + 4); maybeReflow('BPM'); });
+  $('#bpm-minus').addEventListener('click', () => { state.bpmManual = true; editor.setBpm(editor.project.bpm - 4); maybeReflow('BPM'); });
+  $('#bpm-plus').addEventListener('click', () => { state.bpmManual = true; editor.setBpm(editor.project.bpm + 4); maybeReflow('BPM'); });
   $('#speed-seg').addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b) return;
@@ -443,7 +446,12 @@ function bindSoundPanel() {
   $('#file-input').addEventListener('change', handleFile);
   $('#record-btn').addEventListener('click', toggleRecording);
   $('#record-click-check').addEventListener('change', (e) => { state.recordClick = e.target.checked; });
-  $('#bpm-input').addEventListener('change', (e) => { editor.setBpm(Number(e.target.value)); maybeReflow('BPM'); });
+  $('#bpm-input').addEventListener('change', (e) => {
+    state.bpmManual = true;
+    editor.setBpm(Number(e.target.value));
+    maybeReflow('BPM');
+  });
+  $('#bpm-fit').addEventListener('click', fitTempoToRecording);
   $('#timesig-select').addEventListener('change', (e) => { editor.setTimeSig(e.target.value); maybeReflow('박자'); });
   $('#grid-seg').addEventListener('click', (e) => {
     const b = e.target.closest('button');
@@ -493,6 +501,7 @@ function bindSoundPanel() {
       for (let i = 1; i < taps.length; i++) diffs.push(taps[i] - taps[i - 1]);
       const avg = diffs.reduce((a, b) => a + b, 0) / diffs.length;
       const bpm = Math.max(40, Math.min(220, Math.round(60000 / avg)));
+      state.bpmManual = true;
       editor.setBpm(bpm);
       maybeReflow('탭 템포');
       $('#tap-tempo').textContent = `${taps.length}회`;
@@ -724,6 +733,14 @@ async function analyzeAudio(buffer, sourceLabel = '') {
   };
   editor.project.startOffset = 0;
 
+  // Fit the score to the speed the take was actually sung at — unless the user
+  // already chose a tempo themselves, or this is the built-in sample (which was
+  // synthesized at the current tempo).
+  const estimated = estimateBpm(editor.project.raw.events);
+  editor.project.raw.estimatedBpm = estimated || null;
+  const autoBpm = !!estimated && !state.bpmManual && sourceLabel !== '샘플';
+  if (autoBpm) editor.setBpm(estimated);
+
   const reflowed = requantizeNotes(editor.project, { offsetTicks: 0, cutIndex: 0 });
   if (!reflowed || !reflowed.notes.some(n => !n.rest)) {
     setBusy(false);
@@ -739,7 +756,8 @@ async function analyzeAudio(buffer, sourceLabel = '') {
   const detected = analysis.notes.length;
   const tuning = Math.abs(analysis.tuningCents) >= 12 ? ` · ${analysis.tuningCents > 0 ? '+' : ''}${Math.round(analysis.tuningCents)}센트 보정` : '';
   const fallbackNote = analysis.fallback ? ' (AI 대신 기본 엔진으로 분석)' : '';
-  toast(`${sourceLabel ? sourceLabel + ' · ' : ''}음표 ${detected}개, ${key.tonic} ${key.mode}로 인식했습니다${tuning}${fallbackNote}`);
+  const tempoNote = autoBpm ? ` · 부른 속도 ♩=${editor.project.bpm}에 맞춤` : '';
+  toast(`${sourceLabel ? sourceLabel + ' · ' : ''}음표 ${detected}개, ${key.tonic} ${key.mode}로 인식했습니다${tuning}${fallbackNote}${tempoNote}`);
   $('#record-hint').textContent = '마음에 들지 않으면 다시 녹음하거나 음표를 직접 고치세요';
   $('#monitor-state').textContent = '완료';
   $('#monitor-note').textContent = '—';
@@ -849,6 +867,33 @@ function maybeReflow(reason) {
   if (!hasRaw(p)) return false;
   if (!p.notes.some(n => !n.rest)) return false;
   return reflowScore({ message: `${reason}에 맞춰 악보를 다시 정리했습니다` });
+}
+
+/**
+ * "속도 맞춤": re-estimate the take's tempo from the original notes and refit
+ * the score to it. The raw recording stays the reference — nothing is
+ * re-analysed, so the melody, start point and lyrics are kept.
+ */
+function fitTempoToRecording() {
+  const p = editor.project;
+  if (!hasRaw(p)) {
+    toast('먼저 허밍을 녹음하거나 오디오 파일을 불러오세요');
+    return;
+  }
+  const bpm = estimateBpm(rawEventsFrom(p, p.raw.cut || 0));
+  if (!bpm) {
+    toast('속도를 추정할 만큼 음이 충분하지 않습니다. 조금 더 길게 허밍해 주세요');
+    return;
+  }
+  p.raw.estimatedBpm = bpm;
+  const same = bpm === p.bpm;
+  if (!same) editor.setBpm(bpm);
+  const message = same
+    ? `이미 원본 녹음 속도(♩=${bpm})에 맞춰져 있습니다`
+    : `원본 녹음 속도 ♩=${bpm}에 맞췄습니다`;
+  if (!reflowScore({ message })) {
+    render();
+  }
 }
 
 function TONIC_NAMES_INDEX(name) {

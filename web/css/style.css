@@ -361,7 +361,9 @@ h1, h2, h3, p { margin: 0; }
 .field.grow { flex: 1; }
 .field input, .field select { font-size: 13px; }
 .input-group { display: flex; gap: 6px; }
-.input-group input { width: 100%; }
+.input-group input { width: 100%; min-width: 0; }
+.input-group .mini { flex: none; }
+.fit-btn { color: var(--accent); }
 .mini {
   border: 1px solid var(--line); border-radius: 6px; padding: 0 8px; font-size: 11px;
   background: var(--panel); color: var(--muted); white-space: nowrap;

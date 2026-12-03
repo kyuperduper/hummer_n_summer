@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildSequence, quantizeEvents, splitAtBarlines, noteStarts, totalTicks, cleanEvents,
-  gridTicks
+  gridTicks, estimateBpm
 } from '../web/js/quantize.js';
 import { measureTicks } from '../web/js/theory.js';
 
@@ -101,4 +101,88 @@ test('three-four and six-eight grids have correct lengths', () => {
 
 test('grid ticks', () => {
   assert.deepEqual([gridTicks('1/4'), gridTicks('1/8'), gridTicks('1/16')], [48, 24, 12]);
+});
+
+/* ------------------------------ tempo estimate ------------------------------ */
+
+/** A hummed line: note lengths in beats at `bpm`, with human-scale timing jitter. */
+function tempoEvents(units, { bpm = 96, jitter = 0, seed = 7, restAfter = -1, restSec = 0 } = {}) {
+  let r = seed;
+  const rnd = () => ((r = (r * 16807) % 2147483647) / 2147483647) * 2 - 1;
+  const beat = 60 / bpm;
+  let t = 0.4;
+  return units.map((u, i) => {
+    const e = {
+      midi: 60 + (i % 5),
+      start: +(t + jitter * rnd()).toFixed(4),
+      dur: +(beat * u * 0.92 + jitter * rnd()).toFixed(4)
+    };
+    t += beat * u;
+    if (i === restAfter) t += restSec;
+    return e;
+  });
+}
+
+test('estimateBpm restores a quarter-note hum to the tempo it was sung at', () => {
+  for (const bpm of [72, 84, 96, 108]) {
+    const events = tempoEvents(new Array(8).fill(1), { bpm, jitter: 0.03 });
+    const est = estimateBpm(events);
+    assert.ok(Math.abs(est - bpm) <= 2, `${bpm} BPM hum estimated as ${est}`);
+  }
+});
+
+test('estimateBpm restores an eighth-note hum and a mixed eighth/quarter line', () => {
+  const eighth = tempoEvents([0.5, 0.5, 0.5, 0.5, 1, 0.5, 0.5, 1], { bpm: 84, jitter: 0.03 });
+  assert.ok(Math.abs(estimateBpm(eighth) - 84) <= 2, `eighths @84: ${estimateBpm(eighth)}`);
+  const mixed = tempoEvents([1, 0.5, 0.5, 2, 1, 0.5, 0.5, 2], { bpm: 108, jitter: 0.03 });
+  const est = estimateBpm(mixed);
+  assert.ok(Math.abs(est - 108) <= 2, `mixed @108: ${est}`);
+});
+
+test('estimateBpm ignores the long rest between two phrases', () => {
+  const sung = tempoEvents([1, 1, 1, 1, 1, 1, 1, 1], { bpm: 100, jitter: 0.03, restAfter: 3, restSec: 3.5 });
+  const est = estimateBpm(sung);
+  assert.ok(Math.abs(est - 100) <= 2, `phrases @100: ${est}`);
+});
+
+test('estimateBpm keeps the answer inside the search range', () => {
+  const defaultLo = 64;
+  const defaultHi = 136;
+  const fast = tempoEvents(new Array(10).fill(1), { bpm: 240 });
+  const slow = tempoEvents(new Array(6).fill(1), { bpm: 40 });
+  for (const [label, events] of [['fast', fast], ['slow', slow]]) {
+    const est = estimateBpm(events);
+    assert.ok(est >= defaultLo && est <= defaultHi, `${label}: ${est} outside ${defaultLo}-${defaultHi}`);
+  }
+  const narrow = estimateBpm(tempoEvents(new Array(8).fill(1), { bpm: 96 }), { minBpm: 80, maxBpm: 100 });
+  assert.ok(narrow >= 80 && narrow <= 100, `narrow range: ${narrow}`);
+  const high = estimateBpm(tempoEvents(new Array(8).fill(1), { bpm: 120 }), { minBpm: 120, maxBpm: 140 });
+  assert.ok(high >= 120 && high <= 140, `high range: ${high}`);
+});
+
+test('estimateBpm returns null when there is not enough to measure', () => {
+  assert.equal(estimateBpm([]), null);
+  assert.equal(estimateBpm(undefined), null);
+  assert.equal(estimateBpm([{ start: 0, dur: 0.5 }, { start: 0.6, dur: 0.5 }]), null, 'two notes');
+  // Three notes but the only gap is a phrase rest: no interval inside a phrase.
+  assert.equal(estimateBpm([
+    { start: 0.0, dur: 0.5 }, { start: 0.55, dur: 0.5 }, { start: 6.0, dur: 0.5 }
+  ]), null, 'phrase rest only');
+});
+
+test('estimateBpm lines the tune up with eighths and quarters, not sixteenths', () => {
+  for (const [bpm, units] of [
+    [96, [1, 1, 1, 1, 1, 1, 1, 1]],
+    [84, [0.5, 0.5, 0.5, 0.5, 1, 0.5, 0.5, 1]],
+    [108, [1, 0.5, 0.5, 2, 1, 0.5, 0.5, 2]]
+  ]) {
+    const events = tempoEvents(units, { bpm, jitter: 0.03 });
+    const est = estimateBpm(events);
+    const seq = buildSequence(events, { bpm: est, timeSig: '4/4', grid: '1/8', strength: 1, padEnd: true });
+    const notes = seq.filter((n) => !n.rest);
+    assert.equal(notes.length, units.length, `${bpm}: note count at ${est}`);
+    for (const n of notes) {
+      assert.equal(n.dur % 24, 0, `${bpm}: ${n.dur} ticks is not an eighth at ${est}`);
+    }
+  }
 });

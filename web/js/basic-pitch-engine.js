@@ -81,12 +81,13 @@ function subOctaveEvidence(contourRow, midi) {
 /* ------------------------------ monophonic decode ------------------------------ */
 
 /** Defaults for the continuous-track decoder. */
-const HYSTERESIS_SEMIS = 0.85;  // how far the pitch must leave the note before a new one starts
-const HYSTERESIS_FRAMES = 4;    // ...and for how many frames it must stay there (≈46 ms)
-const SMOOTH_RADIUS = 3;        // median filter half-window over the continuous track (7 frames ≈ 81 ms)
+const SMOOTH_RADIUS = 1;        // median filter half-window over the continuous track (3 frames ≈ 35 ms)
+const SPLIT_SEMIS = 0.75;       // how far the pitch must leave the note before a new one starts
+const SPLIT_FRAMES = 3;         // ...and for how many frames it must stay there (≈35 ms)
 const OCTAVE_WINDOW = 12;       // voiced frames either side used as the local pitch reference
 const OCTAVE_RUN_MAX = 8;       // an octave slip longer than this (≈93 ms) is treated as a real leap
 const MIN_NOTE_SECONDS = 0.18;  // shorter fragments are slurs/flicker, not notes
+const GLIDE_MAX_SECONDS = 0.22; // a brief in-between pitch this short is the slide between two notes
 const REPEAT_ONSET = 0.8;       // an onset this strong on the same pitch is a real re-articulation
 
 /** Median of an array of numbers (NaN for an empty window). */
@@ -125,11 +126,12 @@ export function decodeBasicPitch(output, {
   subOctaveRatio = 0.55, // lower-octave bin this strong turns a harmonic reading back down
   tuningCompensation = true,
   smoothRadius = SMOOTH_RADIUS,
-  hysteresisSemis = HYSTERESIS_SEMIS,
-  hysteresisFrames = HYSTERESIS_FRAMES,
+  splitSemis = SPLIT_SEMIS,
+  splitFrames = SPLIT_FRAMES,
   octaveWindow = OCTAVE_WINDOW,
   octaveRunMax = OCTAVE_RUN_MAX,
   minNote = MIN_NOTE_SECONDS,
+  glideMax = GLIDE_MAX_SECONDS,
   repeatOnset = REPEAT_ONSET
 } = {}) {
   const frames = output.frames || [];
@@ -181,12 +183,13 @@ export function decodeBasicPitch(output, {
   /* 4. Median smoothing of the continuous track (edge-preserving). */
   const smooth = smoothTrack(cont, smoothRadius);
 
-  /* 5. Segment: hysteresis (a sustained departure starts a note) + onsets. */
+  /* 5. Segment: a sustained departure starts a note (hysteresis) + onsets. */
   let notes = segmentTrack(smooth, act, onsets, {
-    n, frameFloor, onsetThresh, minDur, minConfidence, trim, hysteresisSemis, hysteresisFrames
+    n, frameFloor, onsetThresh, minDur, minConfidence, trim, splitSemis, splitFrames
   });
   notes = mergeSamePitch(notes, { repeatOnset, minNote });
   notes = absorbSlurs(notes, { minNote, repeatOnset });
+  notes = absorbGlides(notes, { maxDur: glideMax, minNote, repeatOnset });
   notes = mergeSamePitch(notes, { repeatOnset, minNote });
   closeLegatoGaps(notes);
 
@@ -296,13 +299,13 @@ export function smoothTrack(cont, radius = SMOOTH_RADIUS) {
 
 /**
  * Split the smoothed track into note regions: a new note starts only when the
- * pitch has left the current note's running median by more than
- * `hysteresisSemis` and stayed there for `hysteresisFrames` frames (so a
- * vibrato or a bin flicker never splits). Onsets inside a region split a
- * repeated note of the same pitch ("따-따").
+ * pitch has left the current note's running median by more than `splitSemis`
+ * and stayed there for `splitFrames` frames (so a vibrato or a bin flicker
+ * never splits, while a quick whole-tone move does). Onsets inside a region
+ * split a repeated note of the same pitch ("따-따").
  */
 function segmentTrack(smooth, act, onsets, {
-  n, frameFloor, onsetThresh, minDur, minConfidence, trim, hysteresisSemis, hysteresisFrames
+  n, frameFloor, onsetThresh, minDur, minConfidence, trim, splitSemis, splitFrames
 }) {
   const segs = [];
   let i = 0;
@@ -316,10 +319,10 @@ function segmentTrack(smooth, act, onsets, {
     let j = i;
     let split = -1;
     while (j < n && smooth[j] === smooth[j] && act[j] >= frameFloor) {
-      if (Math.abs(smooth[j] - runMedian) > hysteresisSemis) {
+      if (Math.abs(smooth[j] - runMedian) > splitSemis) {
         if (over === 0) overStart = j;
         over += 1;
-        if (over >= hysteresisFrames) { split = overStart; break; }
+        if (over >= splitFrames) { split = overStart; break; }
       } else {
         over = 0;
         overStart = -1;
@@ -465,6 +468,50 @@ export function absorbSlurs(notes, { minNote = MIN_NOTE_SECONDS, repeatOnset = R
       changed = true;
       break;
     }
+  }
+  return out;
+}
+
+/**
+ * A hummed melody slides from one note to the next, and the model reports the
+ * pitch in between: moving F3 → G3 it can show a short F#3. Such a note sits
+ * *between* two touching neighbours, lasts only a slide (a fraction of a beat)
+ * and carries no attack of its own — its time is shared by the two notes it
+ * connects, so the move stays F3 → G3 instead of F3 → F#3 → G3.
+ */
+export function absorbGlides(notes, {
+  maxDur = GLIDE_MAX_SECONDS, minNote = MIN_NOTE_SECONDS, repeatOnset = REPEAT_ONSET
+} = {}) {
+  const out = notes.map((note) => ({ ...note }));
+  const touches = (gap) => gap <= 0.12;
+  for (let s = 1; s < out.length - 1; s++) {
+    const note = out[s];
+    if (note.dur > maxDur) continue;
+    if (note.dur >= minNote && note.onset && note.onsetStrength >= repeatOnset) continue;
+    const prev = out[s - 1];
+    const next = out[s + 1];
+    if (!touches(note.start - (prev.start + prev.dur))) continue;
+    if (!touches(next.start - (note.start + note.dur))) continue;
+    const a = prev.midiFloat;
+    const b = next.midiFloat;
+    const lo = Math.min(a, b);
+    const hi = Math.max(a, b);
+    // The fragment must lie between the two notes, one step from each (the
+    // singer's slide), and the move itself must be small: a leap is a melody
+    // with a real passing note, not a slide.
+    if (!(note.midiFloat > lo + 0.25 && note.midiFloat < hi - 0.25)) continue;
+    if (hi - lo > 2.5) continue;
+    if (Math.abs(note.midiFloat - a) > 1.4 || Math.abs(note.midiFloat - b) > 1.4) continue;
+    const mid = note.start + note.dur / 2;
+    const nextEnd = next.start + next.dur;
+    if (mid <= prev.start || nextEnd <= mid) continue;
+    prev.dur = +(mid - prev.start).toFixed(4);
+    prev.frameEnd = Math.max(prev.frameEnd, note.frameStart);
+    next.start = +mid.toFixed(4);
+    next.dur = +(nextEnd - mid).toFixed(4);
+    next.frameStart = Math.min(next.frameStart, note.frameEnd);
+    out.splice(s, 1);
+    s -= 1;
   }
   return out;
 }
