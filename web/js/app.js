@@ -74,6 +74,11 @@ function boot() {
   loadLastProject();
   registerServiceWorker();
   observeResize();
+  const params = new URLSearchParams(location.search);
+  if (params.get('action') === 'record') {
+    switchTab('sound');
+    setTimeout(() => toast('마이크 버튼을 눌러 허밍을 시작하세요'), 400);
+  }
 }
 
 function createScoreArea() {
@@ -509,6 +514,10 @@ async function toggleRecording() {
     const timeSig = editor.project.timeSig;
     const countIn = Number($('#countin-select').value);
     await recorder.start({ bpm, timeSig, countIn: state.metronome ? countIn : 0, metronome: $('#metronome-check').checked });
+    if (!state.metronome || countIn === 0) {
+      $('#record-hint').textContent = '녹음 중 · 멜로디를 허밍하세요';
+      $('#monitor-state').textContent = '녹음 중';
+    }
     recorder.onLevel = (v) => { $('#level-fill').style.width = `${Math.round(v * 100)}%`; };
     recorder.onPitch = (info) => {
       if (!info) { $('#monitor-note').textContent = '—'; $('#monitor-state').textContent = '듣는 중'; return; }

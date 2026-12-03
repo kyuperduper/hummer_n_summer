@@ -247,7 +247,9 @@ def run_common(page, label, mobile):
     check(f'{label}: manifest icons', manifest['icons'] >= 3, manifest['icons'])
 
     # --- screenshots -------------------------------------------------------
-    page.wait_for_timeout(300)
+    page.click('[data-tab="edit"]')
+    page.evaluate('() => window.scrollTo(0, 0)')
+    page.wait_for_timeout(400)
     shot = str(SHOT_DIR / ('humscore-mobile.png' if mobile else 'humscore-desktop.png'))
     page.screenshot(path=shot, full_page=False)
     check(f'{label}: screenshot saved', os.path.exists(shot), shot)
