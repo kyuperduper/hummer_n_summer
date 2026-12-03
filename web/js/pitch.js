@@ -281,7 +281,7 @@ export function estimateTuningCents(frames) {
  */
 export function correctOctaves(frames, { window = 14, distanceCost = 0.35, switchCost = 0.12, jumpCost = 1.1 } = {}) {
   const voiced = [];
-  for (let i = 0; i < frames.length; i++) if (frames[i].freq > 0) voiced.push(i);
+  for (let i = 0; i < frames.length; i++) if (frames[i].voiced && frames[i].freq > 0) voiced.push(i);
   const n = voiced.length;
   if (n < 3) return { fixes: 0 };
   const base = voiced.map(i => frames[i].midi);
@@ -387,7 +387,7 @@ export function pitchTrack(input, {
     gateValue = Math.max(0.0035, p95 * 0.09);
   }
   for (const f of frames) {
-    f.voiced = f.freq > 0 && f.clarity > 0.5 && f.rms > gateValue;
+    f.voiced = f.freq > 0 && f.clarity > 0.60 && f.rms > gateValue;
   }
   let octaveFixes = 0;
   if (octaveFix) octaveFixes = correctOctaves(frames).fixes;
@@ -469,14 +469,26 @@ export function segmentTrack(frames, {
     const runningMedian = median(cur.midis.slice(-15));
     if (Math.abs(f.midi - runningMedian) > splitSemis) {
       deviating += 1;
-      if (deviating >= 3) {
+      if (deviating >= 4) {
         close(f.t);
-        cur = { start: f.t, lastVoiced: f.t, midis: [f.midi] };
+        cur = { start: f.t, lastVoiced: f.t, midis: [f.midi], peakRms: f.rms, minRms: f.rms, dipped: false };
         deviating = 0;
       }
       continue;
     }
     deviating = 0;
+    // Detect syllable re-attack on the same pitch (RMS dip < 42% of peak, then recovery > 62%).
+    cur.peakRms = Math.max(cur.peakRms || f.rms, f.rms);
+    cur.minRms = Math.min(cur.minRms ?? f.rms, f.rms);
+    if (f.t - cur.start > 0.12 && f.rms < cur.peakRms * 0.42) {
+      cur.dipped = true;
+      cur.dipTime = f.t;
+    } else if (cur.dipped && f.rms > cur.peakRms * 0.62 && f.t - cur.start > 0.14) {
+      const splitAt = cur.dipTime || f.t;
+      close(splitAt);
+      cur = { start: splitAt, lastVoiced: f.t, midis: [f.midi], peakRms: f.rms, minRms: f.rms, dipped: false };
+      continue;
+    }
     cur.midis.push(f.midi);
     cur.lastVoiced = f.t;
   }

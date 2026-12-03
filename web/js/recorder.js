@@ -39,17 +39,16 @@ export class Recorder {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       throw new Error('이 브라우저에서는 마이크를 사용할 수 없습니다');
     }
-    // Music-friendly capture: browser "voice call" processing (echo cancel,
-    // noise suppression, auto gain) bends the pitch and level of a hum, so it
-    // is switched off first; `advanced` repeats the request for Safari, which
-    // ignores basic constraints on iOS.
+    // Keep echoCancellation ON so a phone's metronome speaker does not bleed
+    // clicks into the mic, while disabling noiseSuppression/autoGainControl
+    // so pitch and dynamics stay natural.
     const strict = {
-      echoCancellation: false,
+      echoCancellation: true,
       noiseSuppression: false,
       autoGainControl: false,
       channelCount: 1,
       advanced: [
-        { echoCancellation: false },
+        { echoCancellation: true },
         { noiseSuppression: false },
         { autoGainControl: false }
       ]

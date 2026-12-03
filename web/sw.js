@@ -1,5 +1,5 @@
 /* 허머앤서머 · Hummer & Summer — Network-First service worker */
-const CACHE = 'hummer-summer-v3';
+const CACHE = 'hummer-summer-v4';
 const ASSETS = [
   './',
   './index.html',
