@@ -42,6 +42,7 @@ const state = {
   saveTimer: null,
   lastNoteId: null,
   recordCountdown: null,
+  recordClick: false,
   meter: '4/4',
   refOctave: 4,
   lastReferenceMidi: null,
@@ -314,6 +315,7 @@ function updateAll() {
   $('#btn-tone').textContent = TONES[state.tone].label;
   $('#speed-seg').querySelectorAll('button').forEach(b => b.classList.toggle('active', Number(b.dataset.speed) === state.speed));
   $('#compare-seg').querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.compare === state.compare));
+  $('#record-click-check').checked = state.recordClick;
 }
 
 /* ------------------------------- tabs ------------------------------- */
@@ -440,6 +442,7 @@ function bindSoundPanel() {
   $('#btn-file').addEventListener('click', () => $('#file-input').click());
   $('#file-input').addEventListener('change', handleFile);
   $('#record-btn').addEventListener('click', toggleRecording);
+  $('#record-click-check').addEventListener('change', (e) => { state.recordClick = e.target.checked; });
   $('#bpm-input').addEventListener('change', (e) => { editor.setBpm(Number(e.target.value)); maybeReflow('BPM'); });
   $('#timesig-select').addEventListener('change', (e) => { editor.setTimeSig(e.target.value); maybeReflow('박자'); });
   $('#grid-seg').addEventListener('click', (e) => {
@@ -504,6 +507,7 @@ async function toggleRecording() {
   const btn = $('#record-btn');
   if (btn.classList.contains('recording')) {
     btn.classList.remove('recording');
+    resetBeatIndicator();
     $('#record-hint').textContent = '분석하는 중…';
     $('#monitor-state').textContent = '분석 중';
     try {
@@ -533,12 +537,20 @@ async function toggleRecording() {
     const bpm = editor.project.bpm;
     const timeSig = editor.project.timeSig;
     const countIn = Number($('#countin-select').value);
-    await recorder.start({ bpm, timeSig, countIn: state.metronome ? countIn : 0, metronome: $('#metronome-check').checked });
+    await recorder.start({
+      bpm,
+      timeSig,
+      countIn: state.metronome ? countIn : 0,
+      metronome: $('#metronome-check').checked,
+      // Default off: the click is a count-in cue, not a track in the take.
+      clickDuringRecording: state.recordClick
+    });
     if (!state.metronome || countIn === 0) {
       $('#record-hint').textContent = '녹음 중 · 멜로디를 허밍하세요';
       $('#monitor-state').textContent = '녹음 중';
     }
     recorder.onLevel = (v) => { $('#level-fill').style.width = `${Math.round(v * 100)}%`; };
+    recorder.onBeat = (info) => updateBeatIndicator(info);
     recorder.onPitch = (info) => {
       if (!info) { $('#monitor-note').textContent = '—'; $('#monitor-state').textContent = '듣는 중'; return; }
       $('#monitor-note').textContent = info.name;
@@ -558,12 +570,51 @@ async function toggleRecording() {
   } catch (err) {
     btn.classList.remove('recording');
     $('#monitor').classList.remove('listening');
+    resetBeatIndicator();
     const msg = err.name === 'NotAllowedError'
       ? '마이크 권한이 필요합니다. 브라우저 주소창에서 마이크를 허용해 주세요.'
       : (err.name === 'NotFoundError' ? '마이크를 찾지 못했습니다.' : (err.message || '마이크를 열 수 없습니다'));
     $('#record-hint').textContent = msg;
     toast(msg);
   }
+}
+
+/**
+ * Visual metronome: the in-bar beat number plus one dot per beat (the downbeat
+ * is larger). It keeps time while the take is recorded, when the click is off.
+ */
+function updateBeatIndicator(info) {
+  const box = $('#beat-visual');
+  if (!box) return;
+  if (!info) { resetBeatIndicator(); return; }
+  box.classList.add('on');
+  box.classList.toggle('accent', !!info.accent);
+  const beats = info.beatsPerBar || 4;
+  const dots = $('#beat-dots');
+  if (dots.dataset.beats !== String(beats)) {
+    dots.dataset.beats = String(beats);
+    dots.innerHTML = Array.from({ length: beats }, (_, i) =>
+      `<i class="beat-dot${i === 0 ? ' accent' : ''}" data-beat="${i + 1}"></i>`).join('');
+  }
+  Array.from(dots.children).forEach((dot, i) => dot.classList.toggle('current', i + 1 === info.beat));
+  const number = $('#beat-number');
+  number.textContent = String(info.beat);
+  number.classList.remove('pulse');
+  void number.offsetWidth;
+  number.classList.add('pulse');
+  $('#beat-mode').textContent = info.counting ? '카운트인' : '녹음 중';
+}
+
+function resetBeatIndicator() {
+  const box = $('#beat-visual');
+  if (!box) return;
+  box.classList.remove('on', 'accent');
+  $('#beat-number').textContent = '1';
+  $('#beat-number').classList.remove('pulse');
+  const dots = $('#beat-dots');
+  dots.innerHTML = '';
+  dots.dataset.beats = '';
+  $('#beat-mode').textContent = '카운트인';
 }
 
 async function handleFile(e) {

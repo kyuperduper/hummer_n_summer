@@ -142,6 +142,12 @@
             <div class="record-hint" id="record-hint">버튼을 누르면 카운트인 뒤 녹음이 시작됩니다</div>
           </div>
 
+          <div class="beat-visual" id="beat-visual" aria-label="박자 표시">
+            <div class="beat-number" id="beat-number">1</div>
+            <div class="beat-dots" id="beat-dots"></div>
+            <div class="beat-mode" id="beat-mode">카운트인</div>
+          </div>
+
           <div class="reference-row">
             <button id="btn-reference" class="btn ref-btn" aria-label="기준음 듣기">
               <svg class="ref-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V6l10-2v12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><circle cx="7" cy="18" r="2.4" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="17" cy="16" r="2.4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
@@ -176,8 +182,11 @@
                 <option value="2">2마디</option>
               </select>
             </label>
-            <label class="switch-field"><span>메트로놈</span><input type="checkbox" id="metronome-check" checked><i class="switch"></i></label>
+            <label class="switch-field"><span>메트로놈 (카운트인)</span><input type="checkbox" id="metronome-check" checked><i class="switch"></i></label>
           </div>
+
+          <label class="switch-field record-click-field"><span>녹음 중 소리 메트로놈</span><input type="checkbox" id="record-click-check"><i class="switch"></i></label>
+          <p class="hint-line">녹음 중에는 화면 박자로 맞춰요. 이어폰을 끼고 허밍할 때만 위 옵션을 켜세요.</p>
 
           <div class="subsection">
             <div class="subsection-head"><h3>박자 보정</h3><span id="grid-hint">16분 음표 기준</span></div>

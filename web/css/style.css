@@ -313,6 +313,37 @@ h1, h2, h3, p { margin: 0; }
 .record-btn.recording .record-dot { border-radius: 4px; width: 14px; height: 14px; }
 .record-hint { font-size: 11.5px; color: var(--muted-2); line-height: 1.5; }
 
+.beat-visual {
+  display: none; align-items: center; gap: 12px;
+  padding: 9px 12px; border: 1px solid var(--line-soft); border-radius: 10px;
+  background: var(--bg-soft);
+}
+.beat-visual.on { display: flex; }
+.beat-number {
+  width: 32px; height: 32px; flex: none; border-radius: 50%;
+  display: grid; place-items: center;
+  font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums;
+  color: var(--text); border: 1px solid var(--line); background: #0c0f13;
+}
+.beat-number.pulse { animation: beat-pulse .18s ease-out; background: var(--accent); border-color: var(--accent); color: #14100c; }
+.beat-visual.accent .beat-number { box-shadow: 0 0 0 4px rgba(207, 168, 108, 0.13); }
+.beat-dots { display: flex; align-items: center; gap: 7px; flex: 1; }
+.beat-dot {
+  width: 8px; height: 8px; border-radius: 50%; background: #262c34;
+  transition: background .09s ease, transform .09s ease, box-shadow .09s ease;
+}
+.beat-dot.accent { width: 10px; height: 10px; }
+.beat-dot.current { background: var(--accent); transform: scale(1.18); box-shadow: 0 0 9px rgba(207, 168, 108, 0.6); }
+.beat-mode { font-size: 10.5px; color: var(--muted-2); white-space: nowrap; }
+.record-click-field { margin-top: 2px; }
+@keyframes beat-pulse {
+  0% { transform: scale(1.22); }
+  100% { transform: scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .beat-number.pulse { animation: none; }
+}
+
 .reference-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .ref-btn { flex: 1 1 168px; min-width: 0; justify-content: flex-start; padding: 8px 11px; font-size: 12.5px; }
 .ref-btn .ref-ico { width: 15px; height: 15px; flex: none; color: var(--accent); }

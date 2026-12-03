@@ -16,12 +16,18 @@ export class Recorder {
     this.timer = 0;
     this.pitchTimer = 0;
     this.metronomeNodes = [];
+    this.clickTimes = [];
+    this.beatTimers = [];
+    this.beatsPerBar = 4;
+    this.countInBeats = 0;
+    this.clickDuringRecording = false;
     this.recording = false;
     this.startedAt = 0;
     this.recordStartAt = 0;
     this.onLevel = null;
     this.onPitch = null;
     this.onCount = null;
+    this.onBeat = null;
     this.onTick = null;
   }
 
@@ -101,9 +107,16 @@ export class Recorder {
 
   /**
    * Start recording after a count-in.
-   * @param {object} opts {bpm, timeSig, countIn (bars), metronome}
+   *
+   * The click is a cue, not a backing track: by default it sounds only during
+   * the count-in and goes silent the moment capture begins, so the microphone
+   * never records it. `clickDuringRecording` (default off) keeps it running for
+   * people humming with earphones. The visual beat indicator always runs, so a
+   * speaker user can keep time without the click bleeding into the take.
+   *
+   * @param {object} opts {bpm, timeSig, countIn (bars), metronome, clickDuringRecording}
    */
-  async start({ bpm = 96, timeSig = '4/4', countIn = 1, metronome = true } = {}) {
+  async start({ bpm = 96, timeSig = '4/4', countIn = 1, metronome = true, clickDuringRecording = false } = {}) {
     const ctx = this.ensureContext();
     await this.requestMic();
     await ctx.resume();
@@ -126,25 +139,54 @@ export class Recorder {
     const barSec = beatSec * (Number(String(timeSig).split('/')[0]) || 4);
     const countSec = barSec * Math.max(0, countIn);
     const now = ctx.currentTime + 0.15;
+    const beatTicks = 192 / (Number(String(timeSig).split('/')[1]) || 4);
+    const barTicks = measureTicks(timeSig);
+    const beatsPerBar = Math.max(1, Math.round(barTicks / beatTicks));
+    const countBeats = Math.round(countSec / beatSec);
+    this.beatsPerBar = beatsPerBar;
+    this.countInBeats = countBeats;
+    this.clickDuringRecording = !!clickDuringRecording;
+    this.clickTimes = [];
 
-    // Metronome: count-in plus a long window of recording clicks (cancelled on stop).
+    // Metronome: only the count-in by default. With clickDuringRecording the
+    // click continues past the downbeat for earphone users (cancelled on stop).
     this.stopMetronome();
     if (metronome) {
-      this.metroBus = ctx.createGain();
-      this.metroBus.gain.value = 1;
-      this.metroBus.connect(ctx.destination);
-      const beatTicks = 192 / (Number(String(timeSig).split('/')[1]) || 4);
-      const barTicks = measureTicks(timeSig);
-      const beatsPerBar = barTicks / beatTicks;
-      const maxBeats = Math.ceil((countSec + 120) / beatSec);
-      for (let i = 0; i < maxBeats; i++) {
-        const when = now + i * beatSec;
-        this.click(when, i % beatsPerBar === 0);
+      const span = this.clickDuringRecording
+        ? Math.ceil((countSec + 120) / beatSec)
+        : countBeats;
+      if (span > 0) {
+        this.metroBus = ctx.createGain();
+        this.metroBus.gain.value = 1;
+        this.metroBus.connect(ctx.destination);
+        for (let i = 0; i < span; i++) {
+          const when = now + i * beatSec;
+          this.click(when, i % beatsPerBar === 0);
+          this.clickTimes.push(+when.toFixed(3));
+        }
       }
     }
 
-    // count-in callbacks
-    const countBeats = countIn * (Number(String(timeSig).split('/')[0]) || 4);
+    // Visual beat: the same grid, on screen, for the whole take.
+    if (this.beatTimers.length) { this.beatTimers.forEach(clearTimeout); this.beatTimers = []; }
+    const visualSpan = Math.ceil((countSec + 120) / beatSec);
+    for (let i = 0; i < visualSpan; i++) {
+      const t = setTimeout(() => {
+        if (!this.recording) return;
+        const inBar = i % beatsPerBar;
+        if (this.onBeat) {
+          this.onBeat({
+            beat: inBar + 1,
+            beatsPerBar,
+            accent: inBar === 0,
+            counting: i < countBeats,
+            index: i
+          });
+        }
+      }, Math.max(0, (now - ctx.currentTime + i * beatSec) * 1000));
+      this.beatTimers.push(t);
+    }
+
     for (let i = 0; i < countBeats; i++) {
       const t = setTimeout(() => {
         if (this.onCount) this.onCount(countBeats - i, countBeats);
@@ -170,6 +212,9 @@ export class Recorder {
 
   beginCapture() {
     if (!this.stream || this.mediaRecorder) return;
+    // Take the click out of the room at the downbeat unless the singer asked
+    // for it (earphones); nothing is scheduled past the count-in otherwise.
+    if (!this.clickDuringRecording) this.stopMetronome();
     this.chunks = [];
     let options = {};
     if (window.MediaRecorder) {
@@ -218,6 +263,8 @@ export class Recorder {
     clearTimeout(this.pitchTimer);
     this.stopMetronome();
     if (this.countTimers) { this.countTimers.forEach(clearTimeout); this.countTimers = []; }
+    if (this.beatTimers.length) { this.beatTimers.forEach(clearTimeout); this.beatTimers = []; }
+    if (this.onBeat) this.onBeat(null);
     if (this.onCount) this.onCount(0, 0);
     const blob = await new Promise((resolve) => {
       if (!this.mediaRecorder || this.mediaRecorder.state === 'inactive') return resolve(null);

@@ -10,7 +10,8 @@
     "e2e": "python3 tests/e2e.py",
     "vendor": "node scripts/build-vendor.mjs",
     "icons": "python3 tests/make_icons.py",
-    "fake-mic": "node tests/make_fake_mic.js"
+    "fake-mic": "node tests/make_fake_mic.js",
+    "check:recording": "node scripts/check-recording.mjs"
   },
   "dependencies": {
     "@spotify/basic-pitch": "^1.0.1",

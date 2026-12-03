@@ -563,12 +563,38 @@ def run_recording(browser, label):
     collect_errors(page, errs)
     page.goto(f'{BASE}/web/index.html', wait_until='networkidle')
     page.wait_for_timeout(400)
-    page.select_option('#countin-select', '0')
+    page.select_option('#countin-select', '1')
+    check(f'{label}: sound click during recording is off by default',
+          not page.is_checked('#record-click-check'), page.is_checked('#record-click-check'))
+    check(f'{label}: visual beat indicator is hidden before recording', not page.is_visible('#beat-visual'))
     page.screenshot(path=str(ROOT / 'screenshots' / 'app-record-before.png'))
     page.click('#record-btn')
-    page.wait_for_timeout(1200)
+    page.wait_for_timeout(900)
     recording = page.evaluate("() => document.querySelector('#record-btn').classList.contains('recording')")
     check(f'{label}: microphone opens and records', recording)
+    check(f'{label}: visual beat indicator appears', page.is_visible('#beat-visual'))
+    first_beat = page.inner_text('#beat-number')
+    page.wait_for_timeout(750)
+    next_beat = page.inner_text('#beat-number')
+    check(f'{label}: visual beat pulses through the bar',
+          first_beat in '1234' and next_beat in '1234' and first_beat != next_beat,
+          f'{first_beat} -> {next_beat}')
+    # Wait until the count-in is over and the take has begun.
+    page.wait_for_function(
+        "() => { const r = window.__humscore.recorder; return r.ctx && r.ctx.currentTime > r.recordStartAt + 0.2; }",
+        timeout=8000)
+    page.wait_for_timeout(500)
+    click_state = page.evaluate("""() => {
+      const r = window.__humscore.recorder;
+      return { metroBus: r.metroBus === null, clicks: r.clickTimes, start: r.recordStartAt,
+               during: r.clickDuringRecording, mode: document.querySelector('#beat-mode').textContent };
+    }""")
+    check(f'{label}: click bus is closed once the take starts', click_state['metroBus'], click_state)
+    check(f'{label}: no click is scheduled at or after the downbeat',
+          bool(click_state['clicks']) and all(t < click_state['start'] for t in click_state['clicks']),
+          click_state['clicks'])
+    check(f'{label}: visual beat says recording', click_state['mode'] == '녹음 중', click_state['mode'])
+    check(f'{label}: visual beat stays visible while recording', page.is_visible('#beat-visual'))
     levels = []
     for _ in range(6):
         page.wait_for_timeout(250)
@@ -588,6 +614,22 @@ def run_recording(browser, label):
     ai = analysis_state(page) if ok else None
     check(f'{label}: recording transcribed to score', ok and n >= 6, f'{n} notes, {key}')
     check(f'{label}: recording transcribed by the AI model', bool(ai) and ai.get('engine') == 'basic-pitch', ai)
+
+    # The earphone option keeps the click running past the downbeat (default off).
+    page.evaluate("""() => window.__humscore.recorder.start({
+      bpm: 120, timeSig: '4/4', countIn: 1, metronome: true, clickDuringRecording: true
+    })""")
+    page.wait_for_timeout(400)
+    during = page.evaluate("""() => {
+      const r = window.__humscore.recorder;
+      return { clicks: r.clickTimes.length, start: r.recordStartAt, last: Math.max(...r.clickTimes),
+               during: r.clickDuringRecording };
+    }""")
+    check(f'{label}: earphone option schedules clicks past the downbeat',
+          during['during'] and during['clicks'] > 4 and during['last'] > during['start'] + 1, during)
+    page.evaluate("() => window.__humscore.recorder.stop()")
+    page.wait_for_timeout(300)
+    check(f'{label}: visual beat hides when recording stops', not page.is_visible('#beat-visual'))
     check(f'{label}: recording has no console errors', len(errs) == 0, ' / '.join(errs[:2]))
     page.screenshot(path=str(ROOT / 'screenshots' / 'app-record-after.png'))
     ctx.close()

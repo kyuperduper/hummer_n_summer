@@ -51,7 +51,7 @@ test('the app, engine and service worker only reference the local vendor path', 
   assert.match(engine, /\.\.\/vendor\/basic-pitch\/basic-pitch\.bundle\.js/);
   assert.match(engine, /\.\.\/vendor\/basic-pitch\/model\/model\.json/);
   const sw = fs.readFileSync(path.join(ROOT, 'web', 'sw.js'), 'utf8');
-  assert.match(sw, /hummer-summer-v6/);
+  assert.match(sw, /hummer-summer-v7/);
   for (const asset of ['basic-pitch.bundle.js', 'model/model.json', 'model/group1-shard1of1.bin']) {
     assert.ok(sw.includes(`./vendor/basic-pitch/${asset}`), `${asset} precached`);
   }
@@ -87,6 +87,82 @@ test('contour peaks are read to cents on the 1/3-semitone grid', () => {
   const down = new Array(264).fill(0.1);
   down[base - 2] = 0.12; down[base - 1] = 0.5; down[base] = 0.12;
   near(contourPitch(down, 60).cents, -100 / 3, 3, 'a third of a semitone flat');
+});
+
+/* ---------------------- continuous track regression ---------------------- */
+
+/** One model frame: a strong bin for `midi`, everything else at the floor. */
+function frameAt(midi, amp = 0.8) {
+  const row = new Array(88).fill(0.11);
+  if (midi >= 21 && midi <= 108) row[midi - 21] = amp;
+  return row;
+}
+
+/** A contour row whose peak sits at `midi` (1/3-semitone grid, bin offset 1). */
+function contourAt(midi, peak = 0.5) {
+  const row = new Array(264).fill(0.1);
+  const base = Math.round((midi - 21) * 3) + 1;
+  row[base - 1] = 0.12;
+  row[base] = peak;
+  row[base + 1] = 0.12;
+  return row;
+}
+
+function track(frames) {
+  const onsets = frames.map(() => new Array(88).fill(0.11));
+  return { frames, onsets, contours: frames.map((row) => {
+    let best = 0;
+    for (let j = 0; j < 88; j++) if ((row[j] || 0) > (row[best] || 0)) best = j;
+    return contourAt(best + 21);
+  }) };
+}
+
+test('a note hummed between two semitones is one note, not a B2-C3 flicker', () => {
+  // 90 frames alternating the two bins either side of the sung pitch: the old
+  // per-frame decoder turned this into B2-C3-B2-C3.
+  const frames = [];
+  for (let i = 0; i < 90; i++) frames.push(frameAt(i % 2 ? 48 : 47));
+  const decoded = decodeBasicPitch(track(frames), { minDur: 0.075 });
+  assert.equal(decoded.notes.length, 1, `one note, got ${decoded.notes.length}`);
+  assert.ok(Math.abs(decoded.notes[0].midiFloat - 47.5) <= 0.6, `midi ${decoded.notes[0].midiFloat}`);
+});
+
+test('a brief C#5 harmonic spike inside a B2 note is repaired, not scored', () => {
+  const frames = [];
+  for (let i = 0; i < 60; i++) frames.push(frameAt(46));
+  for (let i = 0; i < 5; i++) frames.push(frameAt(73));
+  for (let i = 0; i < 50; i++) frames.push(frameAt(46));
+  const decoded = decodeBasicPitch(track(frames), { minDur: 0.075 });
+  const midis = decoded.notes.map((n) => Math.round(n.midiFloat));
+  assert.deepEqual(midis, [46], `one B2 note, got ${midis}`);
+  assert.equal(decoded.octaveFixes, 5, 'the five harmonic frames were repaired');
+});
+
+test('global tuning is estimated on the continuous track and removed from the notes', () => {
+  // 80 frames of a pitch 30 cents flat of C3 (MIDI 48).
+  const frames = [];
+  for (let i = 0; i < 80; i++) frames.push(frameAt(48));
+  const output = track(frames);
+  for (const row of output.contours) {
+    const base = Math.round((48 - 21) * 3) + 1; // bin of MIDI 48
+    row.fill(0.1);
+    row[base - 2] = 0.12;
+    row[base - 1] = 0.5;  // peak one 1/3-semitone bin flat of 48
+    row[base] = 0.14;
+  }
+  const decoded = decodeBasicPitch(output, { minDur: 0.075 });
+  assert.ok(decoded.tuningCents < -8 && decoded.tuningCents > -45, `tuning ${decoded.tuningCents}`);
+  assert.equal(decoded.notes.length, 1);
+  const rounded = Math.round(decoded.notes[0].midiFloat);
+  assert.equal(rounded, 48, `rounded ${rounded} from ${decoded.notes[0].midiFloat}`);
+});
+
+test('a real semitone change still starts a new note', () => {
+  const frames = [];
+  for (let i = 0; i < 40; i++) frames.push(frameAt(47));
+  for (let i = 0; i < 40; i++) frames.push(frameAt(50));
+  const decoded = decodeBasicPitch(track(frames), { minDur: 0.075 });
+  assert.deepEqual(decoded.notes.map((n) => Math.round(n.midiFloat)), [47, 50]);
 });
 
 test('the decoder keeps one melody line through harmonic ghosts', () => {

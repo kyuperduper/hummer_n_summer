@@ -80,11 +80,39 @@ function subOctaveEvidence(contourRow, midi) {
 
 /* ------------------------------ monophonic decode ------------------------------ */
 
+/** Defaults for the continuous-track decoder. */
+const HYSTERESIS_SEMIS = 0.85;  // how far the pitch must leave the note before a new one starts
+const HYSTERESIS_FRAMES = 4;    // ...and for how many frames it must stay there (≈46 ms)
+const SMOOTH_RADIUS = 3;        // median filter half-window over the continuous track (7 frames ≈ 81 ms)
+const OCTAVE_WINDOW = 12;       // voiced frames either side used as the local pitch reference
+const OCTAVE_RUN_MAX = 8;       // an octave slip longer than this (≈93 ms) is treated as a real leap
+const MIN_NOTE_SECONDS = 0.18;  // shorter fragments are slurs/flicker, not notes
+const REPEAT_ONSET = 0.8;       // an onset this strong on the same pitch is a real re-articulation
+
+/** Median of an array of numbers (NaN for an empty window). */
+export function medianOf(values) {
+  const list = Array.from(values).filter((v) => v === v).sort((a, b) => a - b);
+  if (!list.length) return NaN;
+  const mid = list.length >> 1;
+  return list.length % 2 ? list[mid] : (list[mid - 1] + list[mid]) / 2;
+}
+
 /**
  * Decode Basic Pitch output into a single melody line.
+ *
+ * The model's piano roll is discrete: a note hummed between two semitones
+ * alternates between neighbouring bins frame by frame (B2-C3-B2-C3), and a
+ * brief harmonic reading jumps an octave or two. So the decoder never segments
+ * the discrete bins. Instead it builds one continuous MIDI track
+ * (`midi + contour offset`), removes octave slips against the local median,
+ * estimates and subtracts the performance's global tuning, smooths that track,
+ * and only then splits it — with hysteresis plus onsets, never on a single
+ * frame of doubt.
+ *
  * @param {{frames:number[][], onsets:number[][], contours:number[][]}} output
  * @param {object} opts
- * @returns {{notes:Array, frames:Array, frameCount:number, onsetThresh:number}}
+ * @returns {{notes:Array, frames:Array, frameCount:number, onsetThresh:number,
+ *            tuningCents:number, octaveFixes:number}}
  */
 export function decodeBasicPitch(output, {
   minMidi = 38,          // D2 ≈ 73 Hz
@@ -94,21 +122,27 @@ export function decodeBasicPitch(output, {
   minDur = 0.07,
   minConfidence = 0.34,  // room noise / breath peaks sit around 0.25, a hummed note above 0.5
   trim = 0.16,           // share of a note dropped at each end as attack/release
-  dipRatio = 0.55,       // activation dip that means the same pitch was struck again
-  subOctaveRatio = 0.55  // lower-octave bin this strong turns a harmonic reading back down
+  subOctaveRatio = 0.55, // lower-octave bin this strong turns a harmonic reading back down
+  tuningCompensation = true,
+  smoothRadius = SMOOTH_RADIUS,
+  hysteresisSemis = HYSTERESIS_SEMIS,
+  hysteresisFrames = HYSTERESIS_FRAMES,
+  octaveWindow = OCTAVE_WINDOW,
+  octaveRunMax = OCTAVE_RUN_MAX,
+  minNote = MIN_NOTE_SECONDS,
+  repeatOnset = REPEAT_ONSET
 } = {}) {
   const frames = output.frames || [];
   const onsets = output.onsets || [];
   const contours = output.contours || [];
   const n = frames.length;
-  if (!n) return { notes: [], frames: [], frameCount: 0 };
+  if (!n) return { notes: [], frames: [], frameCount: 0, tuningCents: 0, octaveFixes: 0, onsetThresh };
   const lo = Math.max(0, Math.min(87, minMidi - MIDI_OFFSET));
   const hi = Math.max(lo, Math.min(87, maxMidi - MIDI_OFFSET));
 
-  const pitch = new Int16Array(n).fill(-1);
+  /* 1. Continuous pitch: the strongest bin plus the contour's fine offset. */
   const act = new Float32Array(n);
-  const midiC = new Float32Array(n);
-
+  const cont = new Float64Array(n).fill(NaN);
   for (let i = 0; i < n; i++) {
     const row = frames[i];
     if (!row) continue;
@@ -129,168 +163,325 @@ export function decodeBasicPitch(output, {
         subOctaveEvidence(contours[i], bin + MIDI_OFFSET) > 0.18) {
       bin = lower;
     }
-    pitch[i] = bin + MIDI_OFFSET;
-    const c = contourPitch(contours[i], pitch[i]);
-    // The contour can disagree with the semitone grid by up to half a semitone
-    // (the model bins pitch to the nearest key); keep the finer reading.
-    midiC[i] = pitch[i] + c.cents / 100;
+    const pitch = bin + MIDI_OFFSET;
+    cont[i] = pitch + contourPitch(contours[i], pitch).cents / 100;
   }
 
-  // Median filter the pitch track: single-frame flickers at note edges are not
-  // melodic movement.
-  const smoothed = Int16Array.from(pitch);
-  for (let i = 1; i < n - 1; i++) {
-    if (pitch[i] < 0) continue;
-    const a = pitch[i - 1];
-    const b = pitch[i + 1];
-    if (a > 0 && b > 0 && a === b && a !== pitch[i]) smoothed[i] = a;
+  /* 2. Octave slips: a brief ±12/±24-semitone reading against the local median. */
+  const octaveFixes = suppressOctaveJumps(cont, act, {
+    frameFloor, radius: octaveWindow, runMax: octaveRunMax
+  });
+
+  /* 3. Global tuning, then the continuous track is centred on the singer's key. */
+  const tuningCents = tuningCompensation ? estimateTuningCents(trackFrames(cont, act)) : 0;
+  if (tuningCents) {
+    for (let i = 0; i < n; i++) if (cont[i] === cont[i]) cont[i] -= tuningCents / 100;
   }
 
-  const segments = [];
-  let i = 0;
-  while (i < n) {
-    if (smoothed[i] < 0) { i += 1; continue; }
-    const noteMidi = smoothed[i];
-    let j = i;
-    while (j + 1 < n && smoothed[j + 1] === noteMidi) j += 1;
-    const runStart = i;
-    const runEnd = j;
-    i = j + 1;
+  /* 4. Median smoothing of the continuous track (edge-preserving). */
+  const smooth = smoothTrack(cont, smoothRadius);
 
-    // Activation peak of this run, and the onset column of its pitch.
-    let runPeak = 0;
-    for (let k = runStart; k <= runEnd; k++) runPeak = Math.max(runPeak, act[k]);
-    if (runPeak < frameFloor) continue;
-    const onsetCol = noteMidi - MIDI_OFFSET;
+  /* 5. Segment: hysteresis (a sustained departure starts a note) + onsets. */
+  let notes = segmentTrack(smooth, act, onsets, {
+    n, frameFloor, onsetThresh, minDur, minConfidence, trim, hysteresisSemis, hysteresisFrames
+  });
+  notes = mergeSamePitch(notes, { repeatOnset, minNote });
+  notes = absorbSlurs(notes, { minNote });
+  notes = mergeSamePitch(notes, { repeatOnset, minNote });
+  closeLegatoGaps(notes);
 
-    // Split points inside the run: a sung re-attack ("따-따") and an
-    // activation dip are both evidence the same pitch was struck again.
-    const splits = [];
-    for (let k = runStart + 2; k <= runEnd; k++) {
-      const o = (onsets[k] && onsets[k][onsetCol]) || 0;
-      const oPrev = (onsets[k - 1] && onsets[k - 1][onsetCol]) || 0;
-      const oNext = (onsets[k + 1] && onsets[k + 1][onsetCol]) || 0;
-      if (o >= onsetThresh && o >= oPrev && o >= oNext) splits.push(k);
-    }
-    // A dip in the middle of the same pitch (no onset detected) is a softer
-    // articulation: find low-points that recover.
-    let k = runStart + 2;
-    while (k < runEnd - 1) {
-      if (act[k] < runPeak * dipRatio) {
-        let low = k;
-        while (k <= runEnd - 1 && act[k] < runPeak * dipRatio) { if (act[k] < act[low]) low = k; k += 1; }
-        const recovered = act[Math.min(runEnd, k)] > runPeak * 0.7;
-        if (recovered && act[low] < runPeak * dipRatio) {
-          if (!splits.some(s => Math.abs(s - low) <= 1)) splits.push(low);
-        }
-      }
-      k += 1;
-    }
-    splits.sort((a, b) => a - b);
-
-    const bounds = [runStart, ...splits, runEnd + 1];
-    for (let s = 0; s < bounds.length - 1; s++) {
-      const segStart = bounds[s];
-      const segEnd = bounds[s + 1] - 1;
-      if (segEnd < segStart) continue;
-      let peak = 0;
-      for (let f = segStart; f <= segEnd; f++) peak = Math.max(peak, act[f]);
-      if (peak < frameFloor) continue;
-
-      // Where the note really starts: the onset peak of a sung attack just
-      // before/at the first segment, otherwise the frame where this pitch took
-      // over from the previous one (a legato change has no onset).
-      let startFrame = segStart; // a split point is the onset / dip frame itself
-      if (s === 0) {
-        let bestO = 0;
-        let bestIdx = -1;
-        for (let f = Math.max(0, segStart - 2); f <= Math.min(n - 1, segStart + 2); f++) {
-          const o = (onsets[f] && onsets[f][onsetCol]) || 0;
-          if (o > bestO) { bestO = o; bestIdx = f; }
-        }
-        if (bestO >= onsetThresh && bestIdx >= 0) startFrame = bestIdx;
-      }
-      // The model's activation rises about half a frame before the attack.
-      const startTime = Math.max(0, bpFrameTime(startFrame) - BP_FRAME_SECONDS * 0.5);
-      const lastTime = bpFrameTime(segEnd) + BP_FRAME_SECONDS;
-      const dur = Math.max(BP_FRAME_SECONDS, lastTime - startTime);
-      if (dur < minDur) continue;
-
-      // Pitch from the stable middle of the note (the edges glide).
-      const innerA = segStart + Math.floor((segEnd - segStart) * trim);
-      const innerB = segEnd - Math.floor((segEnd - segStart) * trim);
-      const vals = [];
-      const weights = [];
-      for (let f = Math.max(segStart, innerA); f <= Math.min(segEnd, innerB); f++) {
-        if (smoothed[f] !== noteMidi && Math.abs((midiC[f] || 0) - noteMidi) > 0.5) continue;
-        vals.push(midiC[f] || noteMidi);
-        weights.push(Math.max(1e-4, act[f] * act[f]));
-      }
-      const midiFloat = vals.length ? weightedMedian(vals, weights) : noteMidi;
-      let clarity = 0;
-      let count = 0;
-      for (let f = segStart; f <= segEnd; f++) { clarity += act[f]; count += 1; }
-      const confidence = count ? clarity / count : 0;
-      if (confidence < minConfidence) continue;
-
-      segments.push({
-        start: +startTime.toFixed(4),
-        dur: +dur.toFixed(4),
-        midiFloat,
-        confidence,
-        frameStart: segStart,
-        frameEnd: segEnd
-      });
-    }
-  }
-
-  // Adjacent segments of the same pitch that ended up touching are one note.
-  const merged = [];
-  for (const seg of segments) {
-    const prev = merged[merged.length - 1];
-    if (prev && Math.round(prev.midiFloat) === Math.round(seg.midiFloat) &&
-        seg.start - (prev.start + prev.dur) < BP_FRAME_SECONDS * 1.5) {
-      const total = prev.dur + seg.dur;
-      prev.midiFloat = (prev.midiFloat * prev.dur + seg.midiFloat * seg.dur) / total;
-      prev.confidence = Math.max(prev.confidence, seg.confidence);
-      prev.dur = +(seg.start + seg.dur - prev.start).toFixed(4);
-      prev.frameEnd = seg.frameEnd;
-    } else {
-      merged.push({ ...seg });
-    }
-  }
-
-  // The model's frames let go a beat early on short notes (the release ramp
-  // falls under the threshold). A hummed melody is legato: close a gap of a
-  // few tens of milliseconds up to the next note's start so durations land on
-  // the grid a singer actually kept. A repeated note of the same pitch keeps
-  // its tiny articulation gap — that gap is what makes it two notes.
-  for (let s = 0; s < merged.length - 1; s++) {
-    const end = merged[s].start + merged[s].dur;
-    const gap = merged[s + 1].start - end;
-    const samePitch = Math.round(merged[s].midiFloat) === Math.round(merged[s + 1].midiFloat);
-    if (gap > 0 && gap <= 0.13 && !samePitch) {
-      merged[s].dur = +(merged[s + 1].start - merged[s].start).toFixed(4);
-    }
-  }
-
-  // Frame track for the shared tuning estimator (same shape as YIN frames).
+  // Frame track for callers that want the analysed line (already in tune).
   const track = [];
   for (let f = 0; f < n; f++) {
-    if (smoothed[f] < 0 || act[f] < frameFloor) {
+    if (!(smooth[f] === smooth[f]) || act[f] < frameFloor) {
       track.push({ t: bpFrameTime(f), voiced: false, midi: 0, clarity: 0, rms: 0 });
       continue;
     }
     track.push({
       t: bpFrameTime(f),
       voiced: true,
-      midi: midiC[f] || smoothed[f],
+      midi: smooth[f],
       clarity: Math.min(1, act[f]),
       rms: Math.min(1, act[f])
     });
   }
 
-  return { notes: merged, frames: track, frameCount: n, onsetThresh };
+  return {
+    notes,
+    frames: track,
+    frameCount: n,
+    onsetThresh,
+    tuningCents: +tuningCents.toFixed(1),
+    octaveFixes
+  };
+}
+
+/** Frames of the continuous track, shaped like the YIN track the tuning estimator reads. */
+function trackFrames(cont, act) {
+  const out = [];
+  for (let i = 0; i < cont.length; i++) {
+    if (!(cont[i] === cont[i])) continue;
+    out.push({ voiced: true, midi: cont[i], clarity: Math.min(1, act[i]), rms: Math.min(1, act[i]) });
+  }
+  return out;
+}
+
+/**
+ * Remove brief octave slips. A frame whose pitch sits a near-exact ±12/±24
+ * semitones from the median of its neighbourhood is a harmonic reading; a run
+ * of such frames shorter than `runMax` is repaired by ramping through the
+ * surrounding pitch. Longer runs are kept: a real octave leap also moves the
+ * median after a moment, and the run length tells the two apart.
+ * @returns {number} repaired frame count
+ */
+export function suppressOctaveJumps(cont, act, { frameFloor = 0.22, radius = OCTAVE_WINDOW, runMax = OCTAVE_RUN_MAX } = {}) {
+  const voiced = [];
+  for (let i = 0; i < cont.length; i++) {
+    if (cont[i] === cont[i] && (!act || act[i] >= frameFloor)) voiced.push(i);
+  }
+  const m = voiced.length;
+  if (m < 3) return 0;
+  const ref = new Map();
+  for (let k = 0; k < m; k++) {
+    const window = [];
+    for (let j = Math.max(0, k - radius); j <= Math.min(m - 1, k + radius); j++) window.push(cont[voiced[j]]);
+    ref.set(voiced[k], medianOf(window));
+  }
+  const jump = new Uint8Array(m);
+  for (let k = 0; k < m; k++) {
+    const i = voiced[k];
+    const delta = cont[i] - ref.get(i);
+    if (Math.abs(delta) < 9) continue;          // less than an octave away: melodic movement
+    const octave = Math.round(delta / 12) * 12;
+    if (octave !== 0 && Math.abs(delta - octave) <= 4) jump[k] = 1;
+  }
+  let fixes = 0;
+  for (let k = 0; k < m;) {
+    if (!jump[k]) { k += 1; continue; }
+    let e = k;
+    while (e + 1 < m && jump[e + 1]) e += 1;
+    const len = e - k + 1;
+    if (len <= runMax) {
+      const before = k > 0 ? cont[voiced[k - 1]] : NaN;
+      const after = e + 1 < m ? cont[voiced[e + 1]] : NaN;
+      for (let j = k; j <= e; j++) {
+        const i = voiced[j];
+        if (before === before && after === after) {
+          cont[i] = before + (after - before) * ((j - k + 1) / (len + 1));
+        } else {
+          cont[i] = before === before ? before : after;
+        }
+        fixes += 1;
+      }
+    }
+    k = e + 1;
+  }
+  return fixes;
+}
+
+/** Median filter over the continuous track; unvoiced frames stay unvoiced. */
+export function smoothTrack(cont, radius = SMOOTH_RADIUS) {
+  const n = cont.length;
+  const out = new Float64Array(n).fill(NaN);
+  for (let i = 0; i < n; i++) {
+    if (!(cont[i] === cont[i])) continue;
+    const window = [];
+    for (let j = Math.max(0, i - radius); j <= Math.min(n - 1, i + radius); j++) {
+      if (cont[j] === cont[j]) window.push(cont[j]);
+    }
+    out[i] = medianOf(window);
+  }
+  return out;
+}
+
+/**
+ * Split the smoothed track into note regions: a new note starts only when the
+ * pitch has left the current note's running median by more than
+ * `hysteresisSemis` and stayed there for `hysteresisFrames` frames (so a
+ * vibrato or a bin flicker never splits). Onsets inside a region split a
+ * repeated note of the same pitch ("따-따").
+ */
+function segmentTrack(smooth, act, onsets, {
+  n, frameFloor, onsetThresh, minDur, minConfidence, trim, hysteresisSemis, hysteresisFrames
+}) {
+  const segs = [];
+  let i = 0;
+  while (i < n) {
+    if (!(smooth[i] === smooth[i]) || act[i] < frameFloor) { i += 1; continue; }
+    const runStart = i;
+    const values = [];
+    let runMedian = smooth[i];
+    let over = 0;
+    let overStart = -1;
+    let j = i;
+    let split = -1;
+    while (j < n && smooth[j] === smooth[j] && act[j] >= frameFloor) {
+      if (Math.abs(smooth[j] - runMedian) > hysteresisSemis) {
+        if (over === 0) overStart = j;
+        over += 1;
+        if (over >= hysteresisFrames) { split = overStart; break; }
+      } else {
+        over = 0;
+        overStart = -1;
+        values.push(smooth[j]);
+        runMedian = medianOf(values);
+      }
+      j += 1;
+    }
+    const runEnd = split >= 0 ? split - 1 : j - 1;
+    if (runEnd >= runStart) {
+      const noteMidi = Math.round(medianOf(smooth.slice(runStart, runEnd + 1)));
+      const onsetCol = noteMidi - MIDI_OFFSET;
+      const splits = [];
+      for (let k = runStart + 4; k <= runEnd - 4; k++) {
+        const o = (onsets[k] && onsets[k][onsetCol]) || 0;
+        const oPrev = (onsets[k - 1] && onsets[k - 1][onsetCol]) || 0;
+        const oNext = (onsets[k + 1] && onsets[k + 1][onsetCol]) || 0;
+        if (o >= onsetThresh && o >= oPrev && o >= oNext) splits.push(k);
+      }
+      const bounds = [runStart, ...splits, runEnd + 1];
+      for (let s = 0; s < bounds.length - 1; s++) {
+        const segStart = bounds[s];
+        const segEnd = bounds[s + 1] - 1;
+        if (segEnd < segStart) continue;
+
+        // Where the note really starts: the onset peak of a sung attack just
+        // before/at the first segment, otherwise the frame where this pitch took
+        // over from the previous one (a legato change has no onset).
+        let startFrame = segStart;
+        if (s === 0) {
+          let bestO = 0;
+          let bestIdx = -1;
+          for (let f = Math.max(0, segStart - 2); f <= Math.min(n - 1, segStart + 2); f++) {
+            const o = (onsets[f] && onsets[f][onsetCol]) || 0;
+            if (o > bestO) { bestO = o; bestIdx = f; }
+          }
+          if (bestO >= onsetThresh && bestIdx >= 0) startFrame = bestIdx;
+        }
+        // The model's activation rises about half a frame before the attack.
+        const startTime = Math.max(0, bpFrameTime(startFrame) - BP_FRAME_SECONDS * 0.5);
+        const lastTime = bpFrameTime(segEnd) + BP_FRAME_SECONDS;
+        const dur = Math.max(BP_FRAME_SECONDS, lastTime - startTime);
+        if (dur < minDur) continue;
+
+        // Pitch from the stable middle of the note (the edges glide).
+        const innerA = segStart + Math.floor((segEnd - segStart) * trim);
+        const innerB = segEnd - Math.floor((segEnd - segStart) * trim);
+        const vals = [];
+        const weights = [];
+        for (let f = Math.max(segStart, innerA); f <= Math.min(segEnd, innerB); f++) {
+          if (!(smooth[f] === smooth[f])) continue;
+          vals.push(smooth[f]);
+          weights.push(Math.max(1e-4, act[f] * act[f]));
+        }
+        const midiFloat = vals.length ? weightedMedian(vals, weights) : noteMidi;
+        let clarity = 0;
+        let count = 0;
+        for (let f = segStart; f <= segEnd; f++) { clarity += act[f]; count += 1; }
+        const confidence = count ? clarity / count : 0;
+        if (confidence < minConfidence) continue;
+
+        segs.push({
+          start: +startTime.toFixed(4),
+          dur: +dur.toFixed(4),
+          midiFloat,
+          confidence,
+          frameStart: segStart,
+          frameEnd: segEnd,
+          onset: s > 0,
+          onsetStrength: s > 0 ? +(((onsets[segStart] && onsets[segStart][onsetCol]) || 0).toFixed(2)) : 0
+        });
+      }
+    }
+    i = split >= 0 ? split : j + 1;
+  }
+  return segs;
+}
+
+/**
+ * Adjacent segments of the same pitch are one note unless the second begins on
+ * a strong onset on a real note length (a sung "따-따").
+ */
+export function mergeSamePitch(notes, { repeatOnset = REPEAT_ONSET, minNote = MIN_NOTE_SECONDS } = {}) {
+  const out = notes.map((note) => ({ ...note }));
+  for (let s = 0; s < out.length - 1; s++) {
+    const a = out[s];
+    const b = out[s + 1];
+    if (Math.round(a.midiFloat) !== Math.round(b.midiFloat)) continue;
+    if (b.onset && b.onsetStrength >= repeatOnset && a.dur >= minNote && b.dur >= minNote) continue;
+    if (b.start - (a.start + a.dur) > BP_FRAME_SECONDS * 2) continue;
+    const total = a.dur + b.dur;
+    a.midiFloat = (a.midiFloat * a.dur + b.midiFloat * b.dur) / total;
+    a.confidence = Math.max(a.confidence, b.confidence);
+    a.dur = +(b.start + b.dur - a.start).toFixed(4);
+    a.frameEnd = b.frameEnd;
+    if (b.onsetStrength > (a.onsetStrength || 0)) a.onsetStrength = b.onsetStrength;
+    out.splice(s + 1, 1);
+    s -= 1;
+  }
+  return out;
+}
+
+/**
+ * Very short fragments are slurs, not notes: absorb one into a neighbouring
+ * note it slides into (only when the two actually touch — never across a rest).
+ */
+export function absorbSlurs(notes, { minNote = MIN_NOTE_SECONDS } = {}) {
+  const out = notes.map((note) => ({ ...note }));
+  for (let changed = true; changed;) {
+    changed = false;
+    for (let s = 0; s < out.length; s++) {
+      const note = out[s];
+      if (note.dur >= minNote) continue;
+      const prev = s > 0 ? out[s - 1] : null;
+      const next = s + 1 < out.length ? out[s + 1] : null;
+      const gapPrev = prev ? note.start - (prev.start + prev.dur) : Infinity;
+      const gapNext = next ? next.start - (note.start + note.dur) : Infinity;
+      const touches = (gap) => gap <= 0.12;
+      let target = -1;
+      if (prev && next && touches(gapPrev) && touches(gapNext)) {
+        const sameNeighbours = Math.abs(prev.midiFloat - next.midiFloat) < 0.6;
+        const near = Math.min(Math.abs(prev.midiFloat - note.midiFloat), Math.abs(next.midiFloat - note.midiFloat)) < 1.05;
+        if (sameNeighbours || near) {
+          target = Math.abs(prev.midiFloat - note.midiFloat) <= Math.abs(next.midiFloat - note.midiFloat) ? s - 1 : s + 1;
+        }
+      } else if (prev && touches(gapPrev) && Math.abs(prev.midiFloat - note.midiFloat) < 1.05) {
+        target = s - 1;
+      } else if (next && touches(gapNext) && Math.abs(next.midiFloat - note.midiFloat) < 1.05) {
+        target = s + 1;
+      }
+      if (target < 0) continue;
+      const host = out[target];
+      const lo = Math.min(host.start, note.start);
+      const hi = Math.max(host.start + host.dur, note.start + note.dur);
+      host.midiFloat = (host.midiFloat * host.dur + note.midiFloat * note.dur) / (host.dur + note.dur);
+      host.dur = +(hi - lo).toFixed(4);
+      host.start = lo;
+      host.frameStart = Math.min(host.frameStart, note.frameStart);
+      host.frameEnd = Math.max(host.frameEnd, note.frameEnd);
+      out.splice(s, 1);
+      changed = true;
+      break;
+    }
+  }
+  return out;
+}
+
+/**
+ * A hummed melody is legato: when the model lets go of a note a beat early,
+ * extend it up to the next note's start so durations land on the grid a singer
+ * actually kept. A repeated note of the same pitch keeps its tiny articulation
+ * gap — that gap is what makes it two notes.
+ */
+function closeLegatoGaps(notes) {
+  for (let s = 0; s < notes.length - 1; s++) {
+    const end = notes[s].start + notes[s].dur;
+    const gap = notes[s + 1].start - end;
+    const samePitch = Math.round(notes[s].midiFloat) === Math.round(notes[s + 1].midiFloat);
+    if (gap > 0 && gap <= 0.13 && !samePitch) {
+      notes[s].dur = +(notes[s + 1].start - notes[s].start).toFixed(4);
+    }
+  }
 }
 
 /* ------------------------------ audio → notes ------------------------------ */
@@ -317,13 +508,15 @@ export async function notesFromBasicPitch(input, transcribe, {
 } = {}) {
   const samples = prepareAudio(input);
   const output = await transcribe(samples, onProgress || (() => {}));
-  const decoded = decodeBasicPitch(output, { minDur, ...decodeOpts });
+  // The decoder already removes octave slips and the global tuning offset while
+  // it builds the continuous line, so midiFloat arrives in tune.
+  const decoded = decodeBasicPitch(output, { minDur, tuningCompensation, ...decodeOpts });
   if (!decoded.notes.length) {
-    return { notes: [], key: estimateKey([]), tuningCents: 0, frames: decoded.frameCount, engine: 'basic-pitch' };
+    return { notes: [], key: estimateKey([]), tuningCents: 0, frames: decoded.frameCount, engine: 'basic-pitch', octaveFixes: decoded.octaveFixes || 0 };
   }
-  const tuningCents = tuningCompensation ? estimateTuningCents(decoded.frames) : 0;
+  const tuningCents = decoded.tuningCents || 0;
   const notes = decoded.notes.map((seg) => {
-    const corrected = seg.midiFloat - tuningCents / 100;
+    const corrected = seg.midiFloat;
     const midi = Math.round(corrected);
     return {
       start: seg.start,
@@ -340,6 +533,7 @@ export async function notesFromBasicPitch(input, transcribe, {
     key,
     tuningCents: +tuningCents.toFixed(1),
     frames: decoded.frameCount,
+    octaveFixes: decoded.octaveFixes || 0,
     engine: 'basic-pitch'
   };
 }
