@@ -8,7 +8,8 @@ import {
 } from './project.js';
 import { Editor } from './editor.js';
 import { renderScore, setPlaying, clearPlaying, layoutScore } from './notation.js';
-import { analyzeHum, synthHumWav, encodeWav, chooseTonicMidi, wavFromAudio } from './pitch.js';
+import { synthHumWav, encodeWav, chooseTonicMidi, wavFromAudio } from './pitch.js';
+import { analyzeHumAI } from './basic-pitch-engine.js';
 import {
   requantizeNotes, hasRaw, clampOffset, offsetLabel, startSteps, currentLyrics, beatTicks
 } from './reflow.js';
@@ -44,7 +45,8 @@ const state = {
   meter: '4/4',
   refOctave: 4,
   lastReferenceMidi: null,
-  refTimer: 0
+  refTimer: 0,
+  lastAnalysis: null
 };
 
 const editor = new Editor(createProject());
@@ -614,9 +616,29 @@ async function tick(ms = 30) {
 
 /** Analyse a buffer, build the note sequence and replace the melody. */
 async function analyzeAudio(buffer, sourceLabel = '') {
-  setBusy(true, '음정을 읽는 중…');
+  setBusy(true, 'AI 모델 로딩 중…');
   await tick(40);
-  const analysis = analyzeHum(buffer, { minDur: 0.075 });
+  const startedAt = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+  // Spotify Basic Pitch (local model) transcribes the hum; YIN is only the
+  // fallback when the model itself cannot start.
+  const analysis = await analyzeHumAI(buffer, {
+    minDur: 0.075,
+    onStatus: (stage, progress) => {
+      const pct = typeof progress === 'number' && progress > 0 ? ` ${Math.round(progress * 100)}%` : '';
+      const label = stage === 'analyzing' ? `음정·박자 분석 중…${pct}` : `AI 모델 로딩 중…${pct}`;
+      $('#record-hint').textContent = label;
+      $('#monitor-state').textContent = stage === 'analyzing' ? '분석 중' : 'AI 모델 로딩';
+    }
+  });
+  state.lastAnalysis = {
+    engine: analysis.engine || 'yin',
+    backend: analysis.backend || '',
+    fallback: !!analysis.fallback,
+    reason: analysis.fallbackReason || '',
+    notes: analysis.notes.length,
+    tuningCents: analysis.tuningCents,
+    ms: Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - startedAt)
+  };
   $('#monitor-state').textContent = '박자를 정리하는 중';
   await tick(10);
   if (!analysis.notes.length) {
@@ -665,7 +687,8 @@ async function analyzeAudio(buffer, sourceLabel = '') {
   scheduleSave();
   const detected = analysis.notes.length;
   const tuning = Math.abs(analysis.tuningCents) >= 12 ? ` · ${analysis.tuningCents > 0 ? '+' : ''}${Math.round(analysis.tuningCents)}센트 보정` : '';
-  toast(`${sourceLabel ? sourceLabel + ' · ' : ''}음표 ${detected}개, ${key.tonic} ${key.mode}로 인식했습니다${tuning}`);
+  const fallbackNote = analysis.fallback ? ' (AI 모델을 열지 못해 기본 분석 사용)' : '';
+  toast(`${sourceLabel ? sourceLabel + ' · ' : ''}음표 ${detected}개, ${key.tonic} ${key.mode}로 인식했습니다${tuning}${fallbackNote}`);
   $('#record-hint').textContent = '마음에 들지 않으면 다시 녹음하거나 음표를 직접 고치세요';
   $('#monitor-state').textContent = '완료';
   $('#monitor-note').textContent = '—';

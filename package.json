@@ -6,8 +6,17 @@
   "description": "허머앤서머 — hum a melody, get real sheet music",
   "scripts": {
     "test": "node --test tests/*.test.js",
+    "test:ai": "node --test tests/basic-pitch.test.js",
     "e2e": "python3 tests/e2e.py",
+    "vendor": "node scripts/build-vendor.mjs",
     "icons": "python3 tests/make_icons.py",
     "fake-mic": "node tests/make_fake_mic.js"
+  },
+  "dependencies": {
+    "@spotify/basic-pitch": "^1.0.1",
+    "@tensorflow/tfjs": "^3.21.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
   }
 }

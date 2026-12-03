@@ -52,6 +52,18 @@ python3 -m http.server 8000 --directory web
   (에코 캔슬·노이즈 억제·자동 게인을 끈 음악용 설정, 실패하면 기본 설정으로 자동 재시도)
 - 녹음 중 실시간 음이름·센트 모니터와 레벨 미터
 - 오디오 파일 불러오기 분석(테스트·실사용 겸용)
+- **AI 전사 엔진 — Spotify Basic Pitch**: 22.05kHz 모노로 리샘플한 뒤 CNN 모델이 내놓는
+  프레임·온셋·콘투어를 단선율 허밍용으로 디코딩합니다. 모델·런타임은 `web/vendor/basic-pitch/`에
+  로컬 번들(약 1.9MB)되어 CDN 없이 오프라인에서도 같은 엔진으로 분석합니다.
+  - **단선율 정리**: 프레임마다 가장 강한 음정 하나만 남겨 배음·화음 고스트를 지우고,
+    약한 기본음이 있으면 한 옥타브 내려 잡습니다
+  - **같은 음 반복 분리**: 온셋 피크와 활성도 딥을 경계로 `따-따`를 별개 음표로 나눕니다
+  - **센트 단위 음정**: 1/3반음 콘투어의 피크를 포물선 보간해 음표별 센트 편차를 읽고,
+    기존 전역 튜닝 보정·키 추정·`reflow.js`(시작점·못갖춘마디·BPM 스냅)와 그대로 연결합니다
+  - **느린 환경 대응**: WebGL 백엔드를 먼저 쓰고 안 되면 TF.js CPU 백엔드로 내려갑니다.
+    모델 초기화 자체가 실패할 때만 아래 YIN 경로로 안전하게 폴백하고 그 사실을 알려 줍니다
+- **YIN 폴백 경로**: `pitch.js`의 기존 분석기(대역 제한·YIN·옥타브/튜닝 보정)를 그대로 남겨
+  두어 AI 런타임을 열 수 없는 브라우저에서도 악보를 만듭니다
 - **음역 대역 제한**: 70Hz 고역통과(2단)·1.2kHz 저역통과로 핸들링 럼블·숨소리 잡음을
   먼저 걷어내고 70~1000Hz(사람 허밍 음역)만 분석
 - **YIN** 피치 검출 + RMS 노이즈 게이트 + 중앙값 필터·히스테리시스로 비브라토 제거
@@ -97,8 +109,11 @@ python3 -m http.server 8000 --directory web
 
 ### 오프라인 PWA
 - `manifest.webmanifest` + 자체 아이콘, 설치형 앱으로 동작
-- Network-First 서비스 워커(`web/sw.js`): 온라인이면 최신 파일, 오프라인이면 캐시
-- 외부 CDN·폰트·라이브러리 의존 없음(음악 기호는 Bravura 아웃라인을 코드에 내장)
+- Network-First 서비스 워커(`web/sw.js`, 캐시 `hummer-summer-v6`): 온라인이면 최신 파일,
+  오프라인이면 캐시. Basic Pitch 런타임·모델 가중치(`model.json` + `.bin`)까지 프리캐시해
+  비행기 모드에서도 AI 전사가 됩니다
+- 외부 CDN·폰트·라이브러리 의존 없음(음악 기호는 Bravura 아웃라인을 코드에 내장,
+  AI 모델은 저장소에 로컬 번들)
 
 ## 구조
 
@@ -106,11 +121,17 @@ python3 -m http.server 8000 --directory web
 web/
   index.html
   manifest.webmanifest
-  sw.js                     # Network-First 서비스 워커
+  sw.js                     # Network-First 서비스 워커 (AI 모델 프리캐시)
   css/style.css             # 스튜디오 UI · A4 인쇄 스타일
+  vendor/basic-pitch/       # 스포티파이 Basic Pitch + TensorFlow.js 로컬 번들
+    basic-pitch.bundle.js   #   esbuild 번들(ES 모듈, 1.1MB)
+    model/model.json        #   모델 구조 + 가중치 매니페스트
+    model/group1-shard1of1.bin  # 가중치(725KB)
+    manifest.json           #   버전·크기·SHA-256
   js/
-    theory.js               # 조표·임시표·음이름·길이·마디 계산
+    theory.js               # 조표·임시사·음이름·길이·마디 계산
     pitch.js                # YIN, 대역 제한, 옥타브·튜닝 보정, 프레임 분석, 키 추정, 샘플 합성
+    basic-pitch-engine.js   # Basic Pitch 런타임 로드·추론·단선율 디코딩·YIN 폴백
     quantize.js             # 글리치 제거·병합, 그리드 스냅, 못갖춘마디 마디 분할·타이, 시퀀스 조립
     reflow.js               # 원본 음에서 시작점·BPM·보정 단위로 악보 다시 정렬
     notation.js             # SVG 오선지 렌더러(음표·쉼표·빔·타이·가사·계이름)
@@ -123,10 +144,13 @@ web/
     export.js               # MIDI · MusicXML · JSON
     storage.js              # IndexedDB 자동 저장
     app.js                  # 화면 연결
+scripts/
+  build-vendor.mjs          # npm run vendor: Basic Pitch 로컬 번들 + 모델 복사 + 매니페스트
 tests/
   theory.test.js quantize.test.js pitch.test.js
-  pitch-accuracy.test.js start-offset.test.js
+  pitch-accuracy.test.js start-offset.test.js basic-pitch.test.js
   notation.test.js export.test.js reference.test.js   # Node 단위 테스트
+  basic-pitch-node.mjs                   # 테스트용 실제 모델 추론기
   e2e.py                                 # Playwright 브라우저 테스트
   make_icons.py make_fake_mic.js         # 아이콘/가짜 마이크 생성
 ```
@@ -140,7 +164,11 @@ Technologies GmbH, SIL Open Font License 1.1)의 아웃라인을 `js/glyphs.js`�
 
 ```bash
 # Node 22+
-node --test tests/*.test.js        # 82 unit tests
+node --test tests/*.test.js        # 95 unit tests (Basic Pitch 실제 모델 추론 포함)
+npm run test:ai                    # AI 엔진 테스트만 (약 1분)
+
+# Basic Pitch 번들·모델 다시 만들기 (버전 올릴 때만)
+npm install && npm run vendor      # web/vendor/basic-pitch/ 재생성
 
 # 브라우저 E2E (Playwright + Chromium)
 python3 tests/e2e.py               # 데스크톱 1280×800 · 모바일 390×844 · 가짜 마이크 녹음
@@ -152,6 +180,13 @@ BPM·보정 단위 변경 시 재정렬, 키 변경(조표/음표 이동), 기�
 PDF, 서비스 워커 오프라인 재로드, 콘솔 오류 0건, 가로 넘침 0건을 확인하고
 `screenshots/humscore-{desktop,mobile}.png`를 남깁니다.
 실제 마이크 경로는 Chromium의 가짜 입력 장치(`tests/fixtures/hum.wav`)로 검증합니다.
+
+AI 엔진은 모킹 없이 실제 모델로 검사합니다: 브라우저 E2E는 `window.__humscore.state.lastAnalysis`
+로 `engine: 'basic-pitch'`·백엔드(WebGL/CPU)·`fallback: false`를 확인하고, `/vendor/basic-pitch/`
+파일이 모두 같은 오리진에서 200으로 왔는지, 오프라인 재로드 뒤에도 실제 모델이 샘플을
+악보로 바꾸는지, 콘솔 오류가 0건인지 봅니다. Node 테스트는 합성 허밍(음계·같은 음 반복·
+리듬·−28센트 플랫·약한 기본음)과 실제 녹음 `tests/fixtures/hum.wav`를 추론해 음정·길이를
+검증합니다.
 
 ## 배포
 
@@ -169,5 +204,9 @@ PDF, 서비스 워커 오프라인 재로드, 콘솔 오류 0건, 가로 넘침 
 - 모노포닉 허밍을 전제로 합니다. 화음이나 반주가 섞인 파일은 멜로디 인식이 어렵습니다.
 - 같은 음을 이어서 부를 때는 살짝 끊어(아티큘레이션) 부르면 별개의 음표로 인식됩니다.
   붙어 버린 음은 `쪼개기`로 나누면 됩니다.
+- 첫 분석 때 AI 모델(약 1.9MB)을 내려받아 초기화하므로 몇 초 더 걸리고, 그 뒤로는 캐시에서
+  바로 뜹니다. GPU가 있는 기기에서는 WebGL, 없는 환경에서는 CPU 백엔드로 동작합니다
+  (헤드리스 소프트웨어 렌더러에서는 10초 허밍에 20~25초, 실제 GPU 기기에서는 훨씬 빠릅니다).
+  분석 중에는 `AI 모델 로딩 중…` → `음정·박자 분석 중…` 진행률이 표시됩니다.
 - 녹음·분석·저장은 모두 기기 안에서 이뤄집니다. 오디오는 서버로 전송되지 않습니다.
 - 마이크는 브라우저 권한이 필요합니다. 권한이 없으면 오디오 파일·샘플로도 사용할 수 있습니다.

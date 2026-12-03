@@ -60,7 +60,7 @@ def note_count(page):
     return page.evaluate("() => window.__humscore.editor.project.notes.filter(n => !n.rest).length")
 
 
-def wait_notes(page, minimum=8, timeout=20000):
+def wait_notes(page, minimum=8, timeout=120000):
     page.wait_for_function(
         "() => window.__humscore && window.__humscore.editor.project.notes.filter(n=>!n.rest).length >= %d" % minimum,
         timeout=timeout)
@@ -70,6 +70,10 @@ def analyse_sample(page):
     page.click('#btn-empty-sample')
     wait_notes(page)
     page.wait_for_timeout(300)
+
+
+def analysis_state(page):
+    return page.evaluate("() => window.__humscore.state.lastAnalysis")
 
 
 def collect_errors(page, bucket):
@@ -261,6 +265,9 @@ def run_start_point(page, label, errs):
 def run_common(page, label, mobile):
     errs = []
     collect_errors(page, errs)
+    vendor_responses = {}
+    page.on('response', lambda r: vendor_responses.__setitem__(r.url, r.status)
+            if '/vendor/basic-pitch/' in r.url else None)
     page.goto(f'{BASE}/web/index.html', wait_until='networkidle')
     page.wait_for_timeout(400)
 
@@ -277,6 +284,21 @@ def run_common(page, label, mobile):
     analyse_sample(page)
     n = note_count(page)
     check(f'{label}: sample hum becomes notes', n >= 12, f'{n} notes')
+
+    # --- Spotify Basic Pitch runs the real model, locally ------------------
+    ai = analysis_state(page)
+    check(f'{label}: AI Basic Pitch engine transcribed the hum',
+          ai and ai.get('engine') == 'basic-pitch', ai)
+    check(f'{label}: AI inference ran, no YIN fallback', ai and not ai.get('fallback'), ai)
+    check(f'{label}: AI backend is WebGL (or CPU fallback)', ai and ai.get('backend') in ('webgl', 'cpu'), ai)
+    check(f'{label}: AI found exactly the 14 sample notes', n == 14 and ai and ai.get('notes') == 14,
+          f'{n} notes, {ai}')
+    vendor_urls = [u for u in vendor_responses if '/vendor/basic-pitch/' in u]
+    check(f'{label}: AI runtime + weights loaded from local vendor files', len(vendor_urls) >= 3, vendor_urls)
+    check(f'{label}: every AI vendor file answered 200',
+          bool(vendor_urls) and all(vendor_responses[u] == 200 for u in vendor_urls), vendor_responses)
+    check(f'{label}: model weights fetched from the same origin (no CDN)',
+          all(u.startswith(BASE) for u in vendor_urls), vendor_urls[:2])
     check(f'{label}: score svg rendered', page.locator('.score-svg').count() == 1)
     check(f'{label}: lyrics row reserved', page.evaluate("() => !!document.querySelector('.score-svg .note-item')"))
     errors_now = len(errs)
@@ -460,6 +482,9 @@ def run_common(page, label, mobile):
 
 def run_offline(context, label):
     page = context.new_page()
+    errs = []
+    collect_errors(page, errs)
+    page.on('dialog', lambda d: d.accept())
     page.goto(f'{BASE}/web/index.html', wait_until='networkidle')
     page.wait_for_timeout(800)
     page.evaluate("() => navigator.serviceWorker.ready")
@@ -470,11 +495,40 @@ def run_offline(context, label):
         page.wait_for_timeout(700)
         ok = page.evaluate("() => !!document.querySelector('.brand-name') && document.querySelector('.brand-name').textContent.includes('허머앤서머')")
         check(f'{label}: offline reload from cache', ok)
+        # The AI engine itself must work offline: model + runtime come from the
+        # service-worker precache, never from a CDN.
+        if ok:
+            # A reloaded studio restores the last autosaved song; start empty.
+            if not page.is_visible('#empty-state'):
+                page.click('#btn-new')
+                page.wait_for_timeout(400)
+            analyse_sample(page)
+            ai = analysis_state(page)
+            vendor_ok = page.evaluate("""async () => {
+              const urls = ['./vendor/basic-pitch/basic-pitch.bundle.js',
+                            './vendor/basic-pitch/model/model.json'];
+              const out = [];
+              for (const u of urls) {
+                const r = await fetch(u);
+                out.push([u, r.status, (await r.arrayBuffer()).byteLength]);
+              }
+              return out;
+            }""")
+            check(f'{label}: offline AI transcription with the real model',
+                  ai and ai.get('engine') == 'basic-pitch' and not ai.get('fallback') and note_exists(page),
+                  ai)
+            check(f'{label}: offline model files served from cache',
+                  all(v[1] == 200 and v[2] > 1000 for v in vendor_ok), vendor_ok)
+            check(f'{label}: offline analysis raises no console errors', len(errs) == 0, '; '.join(errs[:3]))
     except Exception as exc:  # noqa: BLE001
         check(f'{label}: offline reload from cache', False, str(exc)[:200])
     finally:
         context.set_offline(False)
         page.close()
+
+
+def note_exists(page):
+    return page.evaluate("() => window.__humscore.editor.project.notes.filter(n => !n.rest).length") >= 12
 
 
 def run_recording(browser, label):
@@ -505,13 +559,15 @@ def run_recording(browser, label):
     page.wait_for_timeout(7000)
     page.click('#record-btn')
     try:
-        wait_notes(page, minimum=6, timeout=25000)
+        wait_notes(page, minimum=6, timeout=150000)
         ok = True
     except Exception:  # noqa: BLE001
         ok = False
     n = note_count(page) if ok else 0
     key = page.evaluate("() => window.__humscore.editor.project.tonic + ' ' + window.__humscore.editor.project.mode") if ok else ''
+    ai = analysis_state(page) if ok else None
     check(f'{label}: recording transcribed to score', ok and n >= 6, f'{n} notes, {key}')
+    check(f'{label}: recording transcribed by the AI model', bool(ai) and ai.get('engine') == 'basic-pitch', ai)
     check(f'{label}: recording has no console errors', len(errs) == 0, ' / '.join(errs[:2]))
     page.screenshot(path=str(ROOT / 'screenshots' / 'app-record-after.png'))
     ctx.close()

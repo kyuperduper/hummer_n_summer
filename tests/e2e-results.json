@@ -1,6 +1,6 @@
 {
-  "checks": 152,
-  "passed": 152,
+  "checks": 170,
+  "passed": 170,
   "failed": 0,
   "failures": [],
   "results": [
@@ -38,6 +38,41 @@
       "check": "desktop: sample hum becomes notes",
       "ok": true,
       "detail": "14 notes"
+    },
+    {
+      "check": "desktop: AI Basic Pitch engine transcribed the hum",
+      "ok": true,
+      "detail": "{'engine': 'basic-pitch', 'backend': 'webgl', 'fallback': False, 'reason': '', 'notes': 14, 'tuningCents': -1.3, 'ms': 23883}"
+    },
+    {
+      "check": "desktop: AI inference ran, no YIN fallback",
+      "ok": true,
+      "detail": "{'engine': 'basic-pitch', 'backend': 'webgl', 'fallback': False, 'reason': '', 'notes': 14, 'tuningCents': -1.3, 'ms': 23883}"
+    },
+    {
+      "check": "desktop: AI backend is WebGL (or CPU fallback)",
+      "ok": true,
+      "detail": "{'engine': 'basic-pitch', 'backend': 'webgl', 'fallback': False, 'reason': '', 'notes': 14, 'tuningCents': -1.3, 'ms': 23883}"
+    },
+    {
+      "check": "desktop: AI found exactly the 14 sample notes",
+      "ok": true,
+      "detail": "14 notes, {'engine': 'basic-pitch', 'backend': 'webgl', 'fallback': False, 'reason': '', 'notes': 14, 'tuningCents': -1.3, 'ms': 23883}"
+    },
+    {
+      "check": "desktop: AI runtime + weights loaded from local vendor files",
+      "ok": true,
+      "detail": "['http://127.0.0.1:8931/web/vendor/basic-pitch/basic-pitch.bundle.js', 'http://127.0.0.1:8931/web/vendor/basic-pitch/model/model.json', 'http://127.0.0.1:8931/web/vendor/basic-pitch/model/group1-shard1of1.bin']"
+    },
+    {
+      "check": "desktop: every AI vendor file answered 200",
+      "ok": true,
+      "detail": "{'http://127.0.0.1:8931/web/vendor/basic-pitch/basic-pitch.bundle.js': 200, 'http://127.0.0.1:8931/web/vendor/basic-pitch/model/model.json': 200, 'http://127.0.0.1:8931/web/vendor/basic-pitch/model/group1-shard1of1.bin': 200}"
+    },
+    {
+      "check": "desktop: model weights fetched from the same origin (no CDN)",
+      "ok": true,
+      "detail": "['http://127.0.0.1:8931/web/vendor/basic-pitch/basic-pitch.bundle.js', 'http://127.0.0.1:8931/web/vendor/basic-pitch/model/model.json']"
     },
     {
       "check": "desktop: score svg rendered",
@@ -277,7 +312,7 @@
     {
       "check": "desktop: playback progress moves",
       "ok": true,
-      "detail": "7.40091%"
+      "detail": "7.31383%"
     },
     {
       "check": "desktop: recording save enabled after analysis",
@@ -357,7 +392,7 @@
     {
       "check": "desktop: screenshot saved",
       "ok": true,
-      "detail": "/workspace/humscore/screenshots/humscore-desktop.png"
+      "detail": "/workspace/screenshots/humscore-desktop.png"
     },
     {
       "check": "desktop: no overflow after editing",
@@ -371,6 +406,21 @@
     },
     {
       "check": "desktop: offline reload from cache",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "desktop: offline AI transcription with the real model",
+      "ok": true,
+      "detail": "{'engine': 'basic-pitch', 'backend': 'webgl', 'fallback': False, 'reason': '', 'notes': 14, 'tuningCents': -1.3, 'ms': 25567}"
+    },
+    {
+      "check": "desktop: offline model files served from cache",
+      "ok": true,
+      "detail": "[['./vendor/basic-pitch/basic-pitch.bundle.js', 200, 1109350], ['./vendor/basic-pitch/model/model.json', 200, 174537]]"
+    },
+    {
+      "check": "desktop: offline analysis raises no console errors",
       "ok": true,
       "detail": ""
     },
@@ -408,6 +458,41 @@
       "check": "mobile: sample hum becomes notes",
       "ok": true,
       "detail": "14 notes"
+    },
+    {
+      "check": "mobile: AI Basic Pitch engine transcribed the hum",
+      "ok": true,
+      "detail": "{'engine': 'basic-pitch', 'backend': 'webgl', 'fallback': False, 'reason': '', 'notes': 14, 'tuningCents': -1.3, 'ms': 23150}"
+    },
+    {
+      "check": "mobile: AI inference ran, no YIN fallback",
+      "ok": true,
+      "detail": "{'engine': 'basic-pitch', 'backend': 'webgl', 'fallback': False, 'reason': '', 'notes': 14, 'tuningCents': -1.3, 'ms': 23150}"
+    },
+    {
+      "check": "mobile: AI backend is WebGL (or CPU fallback)",
+      "ok": true,
+      "detail": "{'engine': 'basic-pitch', 'backend': 'webgl', 'fallback': False, 'reason': '', 'notes': 14, 'tuningCents': -1.3, 'ms': 23150}"
+    },
+    {
+      "check": "mobile: AI found exactly the 14 sample notes",
+      "ok": true,
+      "detail": "14 notes, {'engine': 'basic-pitch', 'backend': 'webgl', 'fallback': False, 'reason': '', 'notes': 14, 'tuningCents': -1.3, 'ms': 23150}"
+    },
+    {
+      "check": "mobile: AI runtime + weights loaded from local vendor files",
+      "ok": true,
+      "detail": "['http://127.0.0.1:8931/web/vendor/basic-pitch/basic-pitch.bundle.js', 'http://127.0.0.1:8931/web/vendor/basic-pitch/model/model.json', 'http://127.0.0.1:8931/web/vendor/basic-pitch/model/group1-shard1of1.bin']"
+    },
+    {
+      "check": "mobile: every AI vendor file answered 200",
+      "ok": true,
+      "detail": "{'http://127.0.0.1:8931/web/vendor/basic-pitch/basic-pitch.bundle.js': 200, 'http://127.0.0.1:8931/web/vendor/basic-pitch/model/model.json': 200, 'http://127.0.0.1:8931/web/vendor/basic-pitch/model/group1-shard1of1.bin': 200}"
+    },
+    {
+      "check": "mobile: model weights fetched from the same origin (no CDN)",
+      "ok": true,
+      "detail": "['http://127.0.0.1:8931/web/vendor/basic-pitch/basic-pitch.bundle.js', 'http://127.0.0.1:8931/web/vendor/basic-pitch/model/model.json']"
     },
     {
       "check": "mobile: score svg rendered",
@@ -647,7 +732,7 @@
     {
       "check": "mobile: playback progress moves",
       "ok": true,
-      "detail": "7.31383%"
+      "detail": "7.28481%"
     },
     {
       "check": "mobile: recording save enabled after analysis",
@@ -727,7 +812,7 @@
     {
       "check": "mobile: screenshot saved",
       "ok": true,
-      "detail": "/workspace/humscore/screenshots/humscore-mobile.png"
+      "detail": "/workspace/screenshots/humscore-mobile.png"
     },
     {
       "check": "mobile: no overflow after editing",
@@ -757,7 +842,12 @@
     {
       "check": "desktop: recording transcribed to score",
       "ok": true,
-      "detail": "14 notes, C major"
+      "detail": "13 notes, C major"
+    },
+    {
+      "check": "desktop: recording transcribed by the AI model",
+      "ok": true,
+      "detail": "{'engine': 'basic-pitch', 'backend': 'webgl', 'fallback': False, 'reason': '', 'notes': 13, 'tuningCents': -1.3, 'ms': 21418}"
     },
     {
       "check": "desktop: recording has no console errors",

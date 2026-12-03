@@ -1,5 +1,5 @@
 /* 허머앤서머 · Hummer & Summer — Network-First service worker */
-const CACHE = 'hummer-summer-v5';
+const CACHE = 'hummer-summer-v6';
 const ASSETS = [
   './',
   './index.html',
@@ -9,6 +9,7 @@ const ASSETS = [
   './js/theory.js',
   './js/glyphs.js',
   './js/pitch.js',
+  './js/basic-pitch-engine.js',
   './js/quantize.js',
   './js/reflow.js',
   './js/notation.js',
@@ -20,7 +21,13 @@ const ASSETS = [
   './js/export.js',
   './js/storage.js',
   './icons/icon-192.png',
-  './icons/icon-512.png'
+  './icons/icon-512.png',
+  // Basic Pitch AI runtime + model weights, bundled locally (no CDN): the
+  // studio transcribes hums offline with the same engine.
+  './vendor/basic-pitch/basic-pitch.bundle.js',
+  './vendor/basic-pitch/manifest.json',
+  './vendor/basic-pitch/model/model.json',
+  './vendor/basic-pitch/model/group1-shard1of1.bin'
 ];
 
 self.addEventListener('install', (event) => {
