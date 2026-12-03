@@ -126,9 +126,11 @@ export function buildMusicXML(project) {
   const [num, den] = String(project.timeSig || '4/4').split('/');
 
   // Split the sequence into measures while tracking tie chains.
+  const pickup = Math.max(0, Math.min(bar - 1, Math.round(project.startOffset || 0)));
   const measures = [];
   let current = [];
   let intoBar = 0;
+  let limit = pickup > 0 ? pickup : bar;
   let prevNote = null;
   project.notes.forEach((note, index) => {
     const tieFromPrev = !!(prevNote && !prevNote.rest && !note.rest
@@ -137,7 +139,7 @@ export function buildMusicXML(project) {
     let first = true;
     const rest = !!note.rest;
     while (dur > 0) {
-      const take = Math.min(dur, bar - intoBar);
+      const take = Math.min(dur, limit - intoBar);
       const next = project.notes[index + 1];
       const sameNext = !rest && next && !next.rest && next.relSemi === note.relSemi;
       current.push({
@@ -151,10 +153,11 @@ export function buildMusicXML(project) {
       intoBar += take;
       dur -= take;
       first = false;
-      if (intoBar >= bar) {
+      if (intoBar >= limit) {
         measures.push(current);
         current = [];
         intoBar = 0;
+        limit = bar;
       }
     }
     prevNote = note;
@@ -176,7 +179,9 @@ export function buildMusicXML(project) {
   lines.push('  <part id="P1">');
 
   measures.forEach((items, mi) => {
-    lines.push(`    <measure number="${mi + 1}">`);
+    const isPickup = pickup > 0 && mi === 0;
+    const number = isPickup ? 0 : (pickup > 0 ? mi : mi + 1);
+    lines.push(isPickup ? '    <measure number="0" implicit="yes">' : `    <measure number="${number}">`);
     if (mi === 0) {
       lines.push('      <attributes>');
       lines.push(`        <divisions>${divisions}</divisions>`);

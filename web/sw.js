@@ -1,5 +1,5 @@
 /* 허머앤서머 · Hummer & Summer — Network-First service worker */
-const CACHE = 'hummer-summer-v1';
+const CACHE = 'hummer-summer-v2';
 const ASSETS = [
   './',
   './index.html',
@@ -10,6 +10,7 @@ const ASSETS = [
   './js/glyphs.js',
   './js/pitch.js',
   './js/quantize.js',
+  './js/reflow.js',
   './js/notation.js',
   './js/editor.js',
   './js/project.js',

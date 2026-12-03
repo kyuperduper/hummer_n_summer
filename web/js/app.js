@@ -8,7 +8,9 @@ import {
 import { Editor } from './editor.js';
 import { renderScore, setPlaying, clearPlaying, layoutScore } from './notation.js';
 import { analyzeHum, synthHumWav, encodeWav, chooseTonicMidi } from './pitch.js';
-import { buildSequence } from './quantize.js';
+import {
+  requantizeNotes, hasRaw, clampOffset, offsetLabel, startSteps, currentLyrics, beatTicks
+} from './reflow.js';
 import { ScorePlayer, TONES } from './player.js';
 import { Recorder } from './recorder.js';
 import * as store from './storage.js';
@@ -153,6 +155,7 @@ function render() {
 
   renderScoreArea();
   renderSelection();
+  updateStartControls();
   updateTransportAvailability();
 }
 
@@ -334,8 +337,8 @@ function bindTransport() {
     $('#metronome-check').checked = state.metronome;
     if (state.playing) { stopPlayback(); startPlayback(); }
   });
-  $('#bpm-minus').addEventListener('click', () => editor.setBpm(editor.project.bpm - 4));
-  $('#bpm-plus').addEventListener('click', () => editor.setBpm(editor.project.bpm + 4));
+  $('#bpm-minus').addEventListener('click', () => { editor.setBpm(editor.project.bpm - 4); maybeReflow('BPM'); });
+  $('#bpm-plus').addEventListener('click', () => { editor.setBpm(editor.project.bpm + 4); maybeReflow('BPM'); });
   $('#speed-seg').addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b) return;
@@ -429,14 +432,15 @@ function bindSoundPanel() {
   $('#btn-file').addEventListener('click', () => $('#file-input').click());
   $('#file-input').addEventListener('change', handleFile);
   $('#record-btn').addEventListener('click', toggleRecording);
-  $('#bpm-input').addEventListener('change', (e) => editor.setBpm(Number(e.target.value)));
-  $('#timesig-select').addEventListener('change', (e) => editor.setTimeSig(e.target.value));
+  $('#bpm-input').addEventListener('change', (e) => { editor.setBpm(Number(e.target.value)); maybeReflow('BPM'); });
+  $('#timesig-select').addEventListener('change', (e) => { editor.setTimeSig(e.target.value); maybeReflow('박자'); });
   $('#grid-seg').addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b) return;
     editor.project.grid = b.dataset.grid;
     render();
     scheduleSave();
+    maybeReflow('보정 단위');
   });
   $('#strength-seg').addEventListener('click', (e) => {
     const b = e.target.closest('button');
@@ -444,7 +448,14 @@ function bindSoundPanel() {
     editor.project.quantStrength = Number(b.dataset.strength);
     render();
     scheduleSave();
+    maybeReflow('보정 강도');
   });
+  $('#start-steps').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b || b.disabled) return;
+    applyStartOffset(Number(b.dataset.offset));
+  });
+  $('#btn-start-here').addEventListener('click', makeStartAtSelection);
   $('#key-select').addEventListener('change', (e) => {
     const [tonic, mode] = e.target.value.split('|');
     editor.setKey(tonic, mode);
@@ -472,6 +483,7 @@ function bindSoundPanel() {
       const avg = diffs.reduce((a, b) => a + b, 0) / diffs.length;
       const bpm = Math.max(40, Math.min(220, Math.round(60000 / avg)));
       editor.setBpm(bpm);
+      maybeReflow('탭 템포');
       $('#tap-tempo').textContent = `${taps.length}회`;
       clearTimeout(state.tapTimer);
       state.tapTimer = setTimeout(() => { $('#tap-tempo').textContent = '탭'; taps = []; }, 2200);
@@ -598,13 +610,6 @@ async function tick(ms = 30) {
 async function analyzeAudio(buffer, sourceLabel = '') {
   setBusy(true, '음정을 읽는 중…');
   await tick(40);
-  const p = editor.project;
-  const settings = {
-    bpm: p.bpm,
-    timeSig: p.timeSig,
-    grid: p.grid,
-    strength: p.quantStrength
-  };
   const analysis = analyzeHum(buffer, { minDur: 0.075 });
   $('#monitor-state').textContent = '박자를 정리하는 중';
   await tick(10);
@@ -614,43 +619,156 @@ async function analyzeAudio(buffer, sourceLabel = '') {
     $('#record-hint').textContent = '다시 시도해 보세요';
     return;
   }
-  const seq = buildSequence(analysis.notes, { ...settings, padEnd: true });
-  if (!seq.some(n => !n.rest)) {
-    setBusy(false);
-    toast('음표를 만들지 못했습니다.');
-    return;
-  }
   const key = analysis.key;
   const tonicName = key.tonic;
   const tonicPc = ((TONIC_NAMES_INDEX(tonicName) % 12) + 12) % 12;
   const baseMidi = chooseTonicMidi(analysis.notes, tonicPc);
-  const notes = seq.map((n, i) => n.rest
-    ? { id: n.id || 'n' + i, rest: true, dur: n.dur, lyric: '' }
-    : {
-      id: n.id || 'n' + i,
-      rest: false,
-      relSemi: n.midi - baseMidi,
-      dur: n.dur,
-      lyric: '',
-      tie: !!n.tie
-    });
+
   editor.pushHistory();
   editor.project.tonic = tonicName;
   editor.project.mode = key.mode;
   editor.project.baseMidi = baseMidi;
   const sounding = analysis.notes.map(n => n.midi).sort((a, b) => a - b);
   editor.project.registerMidi = sounding[sounding.length >> 1] || 67;
-  editor.setMelody(notes, { resetHistory: false });
+  // Keep the raw reading of the recording: every start-point / tempo change is
+  // re-quantised from these notes instead of re-analysing the audio.
+  editor.project.raw = {
+    version: 1,
+    events: analysis.notes.map(n => ({
+      start: n.start, dur: n.dur, midi: n.midi, cents: n.cents, confidence: n.confidence
+    })),
+    cut: 0,
+    tuningCents: analysis.tuningCents,
+    octaveFixes: analysis.octaveFixes || 0,
+    source: sourceLabel || '',
+    analyzedAt: Date.now()
+  };
+  editor.project.startOffset = 0;
+
+  const reflowed = requantizeNotes(editor.project, { offsetTicks: 0, cutIndex: 0 });
+  if (!reflowed || !reflowed.notes.some(n => !n.rest)) {
+    setBusy(false);
+    toast('음표를 만들지 못했습니다.');
+    return;
+  }
+  editor.setMelody(reflowed.notes, { resetHistory: false });
   autoOctaveShift(editor.project);
   editor.selectedId = (editor.project.notes.find(n => !n.rest) || {}).id || null;
   setBusy(false);
   render();
   scheduleSave();
   const detected = analysis.notes.length;
-  toast(`${sourceLabel ? sourceLabel + ' · ' : ''}음표 ${detected}개, ${key.tonic} ${key.mode}로 인식했습니다`);
+  const tuning = Math.abs(analysis.tuningCents) >= 12 ? ` · ${analysis.tuningCents > 0 ? '+' : ''}${Math.round(analysis.tuningCents)}센트 보정` : '';
+  toast(`${sourceLabel ? sourceLabel + ' · ' : ''}음표 ${detected}개, ${key.tonic} ${key.mode}로 인식했습니다${tuning}`);
   $('#record-hint').textContent = '마음에 들지 않으면 다시 녹음하거나 음표를 직접 고치세요';
   $('#monitor-state').textContent = '완료';
   $('#monitor-note').textContent = '—';
+}
+
+/* ------------------------------- start point ------------------------------- */
+
+function stepLabel(offset, timeSig) {
+  if (!offset) return '정박';
+  const bar = measureTicks(timeSig);
+  const beat = beatTicks(timeSig);
+  const size = Math.abs(offset);
+  let name = `${Math.round(size / beat * 2) / 2}박`;
+  if (Math.abs(size - bar / 2) < 0.5) name = '반마디';
+  else if (Math.abs(size - beat) < 0.5) name = '1박';
+  else if (Math.abs(size - beat / 2) < 0.5) name = '반박';
+  else if (Math.abs(size - bar) < 0.5) name = '1마디';
+  return (offset > 0 ? '+' : '−') + name;
+}
+
+function updateStartControls() {
+  const p = editor.project;
+  const enabled = hasRaw(p);
+  const sub = $('#start-subsection');
+  if (sub) sub.classList.toggle('is-disabled', !enabled);
+  const stateEl = $('#start-state');
+  if (stateEl) stateEl.textContent = enabled ? offsetLabel(p.startOffset || 0, p.timeSig) : '분석 후 사용 가능';
+  const stepsEl = $('#start-steps');
+  if (stepsEl) {
+    const steps = startSteps(p.timeSig);
+    const key = steps.join(',');
+    if (stepsEl.dataset.steps !== key) {
+      stepsEl.dataset.steps = key;
+      stepsEl.innerHTML = steps.map(v => `<button data-offset="${v}">${stepLabel(v, p.timeSig)}</button>`).join('');
+    }
+    const current = Math.round(p.startOffset || 0);
+    $$('#start-steps button').forEach(b => {
+      b.classList.toggle('active', Number(b.dataset.offset) === current);
+      b.disabled = !enabled;
+    });
+  }
+  const cutEl = $('#start-cut');
+  if (cutEl) cutEl.textContent = enabled && p.raw.cut > 0 ? `앞 ${p.raw.cut}음 잘라냄` : '앞부분 그대로';
+  const hereBtn = $('#btn-start-here');
+  if (hereBtn) hereBtn.disabled = !enabled;
+}
+
+/**
+ * Rebuild the score from the stored raw notes with a new start point / tempo.
+ */
+function reflowScore({
+  offsetTicks = editor.project.startOffset || 0,
+  cutIndex = editor.project.raw ? (editor.project.raw.cut || 0) : 0,
+  message = ''
+} = {}) {
+  const p = editor.project;
+  if (!hasRaw(p)) return false;
+  const lyrics = currentLyrics(p);
+  const keepId = editor.selectedId;
+  const result = requantizeNotes(p, { offsetTicks, cutIndex, lyrics });
+  if (!result || !result.notes.some(n => !n.rest)) {
+    toast('이 시작점으로는 음표가 남지 않습니다');
+    return false;
+  }
+  editor.pushHistory();
+  p.raw.cut = result.cutIndex;
+  p.startOffset = result.offsetTicks;
+  editor.setMelody(result.notes, { resetHistory: false });
+  const sounding = p.notes.filter(n => !n.rest);
+  if (!sounding.some(n => n.id === keepId)) editor.selectedId = sounding[0] ? sounding[0].id : null;
+  render();
+  scheduleSave();
+  if (message) toast(message);
+  return true;
+}
+
+function applyStartOffset(value) {
+  const p = editor.project;
+  if (!hasRaw(p)) { toast('먼저 허밍을 녹음하거나 오디오 파일을 분석하세요'); return; }
+  const offset = clampOffset(value, p.timeSig);
+  if (Math.round(p.startOffset || 0) === offset) return;
+  reflowScore({ offsetTicks: offset, message: offsetLabel(offset, p.timeSig) });
+}
+
+/** "이 음을 1마디 1박으로": cut everything before the selected note and put it on beat 1. */
+function makeStartAtSelection() {
+  const p = editor.project;
+  const note = editor.selected;
+  if (!hasRaw(p)) { toast('먼저 허밍을 녹음하거나 오디오 파일을 분석하세요'); return; }
+  if (!note || note.rest) { toast('기준으로 삼을 음표를 선택하세요'); return; }
+  let cut = typeof note.src === 'number' ? note.src : -1;
+  if (cut < 0) {
+    // Note added or edited by hand: count sounding notes up to it.
+    const sounding = p.notes.filter(n => !n.rest);
+    const upTo = sounding.indexOf(note);
+    cut = Math.max(0, Math.min(p.raw.events.length - 1,
+      (p.raw.cut || 0) + Math.max(0, upTo)));
+  }
+  if (reflowScore({ offsetTicks: 0, cutIndex: cut })) {
+    toast('선택한 음을 1마디 1박에 맞췄습니다');
+  }
+}
+
+/** BPM / 보정 단위 / 강도 changes re-fit the melody from the raw notes. */
+function maybeReflow(reason) {
+  const p = editor.project;
+  if (!hasRaw(p)) return false;
+  if (!p.notes.some(n => !n.rest)) return false;
+  return reflowScore({ message: `${reason}에 맞춰 악보를 다시 정리했습니다` });
 }
 
 function TONIC_NAMES_INDEX(name) {
@@ -1103,6 +1221,9 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') saveNow();
 });
 
-window.__humscore = { editor, player, recorder, state, render, analyzeAudio, buildMidi, buildMusicXML };
+window.__humscore = {
+  editor, player, recorder, state, render, analyzeAudio, buildMidi, buildMusicXML, layoutScore,
+  reflowScore, applyStartOffset, makeStartAtSelection, hasRaw: () => hasRaw(editor.project)
+};
 
 boot();

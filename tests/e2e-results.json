@@ -1,6 +1,6 @@
 {
-  "checks": 82,
-  "passed": 82,
+  "checks": 116,
+  "passed": 116,
   "failed": 0,
   "failures": [],
   "results": [
@@ -43,6 +43,91 @@
       "check": "desktop: lyrics row reserved",
       "ok": true,
       "detail": ""
+    },
+    {
+      "check": "desktop: start point available after analysis",
+      "ok": true,
+      "detail": "정박 시작"
+    },
+    {
+      "check": "desktop: seven start steps offered",
+      "ok": true,
+      "detail": "7"
+    },
+    {
+      "check": "desktop: half-bar pickup label",
+      "ok": true,
+      "detail": "반마디(2박) 일찍 시작"
+    },
+    {
+      "check": "desktop: pickup measure engraved",
+      "ok": true,
+      "detail": "{'pickup': 96, 'measures': 5, 'firstSrc': 0, 'offset': 96, 'cutoff': 0}"
+    },
+    {
+      "check": "desktop: score redrawn after pickup",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "desktop: no overflow after pickup",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "check": "desktop: late start label",
+      "ok": true,
+      "detail": "1박 늦게 시작"
+    },
+    {
+      "check": "desktop: leading rest fills the bar",
+      "ok": true,
+      "detail": "{'rest': True, 'dur': 48}"
+    },
+    {
+      "check": "desktop: back to the beat",
+      "ok": true,
+      "detail": "정박 시작"
+    },
+    {
+      "check": "desktop: start cut at the selected note",
+      "ok": true,
+      "detail": "cut 3 vs src 3"
+    },
+    {
+      "check": "desktop: selected note becomes the first note",
+      "ok": true,
+      "detail": "{'cut': 3, 'offset': 0, 'firstSrc': 3, 'firstSemi': 7, 'count': 13}"
+    },
+    {
+      "check": "desktop: earlier notes dropped",
+      "ok": true,
+      "detail": "{'cut': 3, 'offset': 0, 'firstSrc': 3, 'firstSemi': 7, 'count': 13}"
+    },
+    {
+      "check": "desktop: offset reset for the cut",
+      "ok": true,
+      "detail": "{'cut': 3, 'offset': 0, 'firstSrc': 3, 'firstSemi': 7, 'count': 13}"
+    },
+    {
+      "check": "desktop: undo restores the full melody",
+      "ok": true,
+      "detail": "{'cut': 0, 'n': 14}"
+    },
+    {
+      "check": "desktop: BPM change re-fits the score",
+      "ok": true,
+      "detail": "768 -> 960, 31 notes"
+    },
+    {
+      "check": "desktop: grid change re-fits the score",
+      "ok": true,
+      "detail": "1/8"
+    },
+    {
+      "check": "desktop: start point leaves no console errors",
+      "ok": true,
+      "detail": "clean"
     },
     {
       "check": "desktop: G major key signature",
@@ -117,7 +202,7 @@
     {
       "check": "desktop: playback progress moves",
       "ok": true,
-      "detail": "7.28481%"
+      "detail": "7.31383%"
     },
     {
       "check": "desktop: MIDI download",
@@ -240,6 +325,91 @@
       "detail": ""
     },
     {
+      "check": "mobile: start point available after analysis",
+      "ok": true,
+      "detail": "정박 시작"
+    },
+    {
+      "check": "mobile: seven start steps offered",
+      "ok": true,
+      "detail": "7"
+    },
+    {
+      "check": "mobile: half-bar pickup label",
+      "ok": true,
+      "detail": "반마디(2박) 일찍 시작"
+    },
+    {
+      "check": "mobile: pickup measure engraved",
+      "ok": true,
+      "detail": "{'pickup': 96, 'measures': 5, 'firstSrc': 0, 'offset': 96, 'cutoff': 0}"
+    },
+    {
+      "check": "mobile: score redrawn after pickup",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "mobile: no overflow after pickup",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "check": "mobile: late start label",
+      "ok": true,
+      "detail": "1박 늦게 시작"
+    },
+    {
+      "check": "mobile: leading rest fills the bar",
+      "ok": true,
+      "detail": "{'rest': True, 'dur': 48}"
+    },
+    {
+      "check": "mobile: back to the beat",
+      "ok": true,
+      "detail": "정박 시작"
+    },
+    {
+      "check": "mobile: start cut at the selected note",
+      "ok": true,
+      "detail": "cut 3 vs src 3"
+    },
+    {
+      "check": "mobile: selected note becomes the first note",
+      "ok": true,
+      "detail": "{'cut': 3, 'offset': 0, 'firstSrc': 3, 'firstSemi': 7, 'count': 13}"
+    },
+    {
+      "check": "mobile: earlier notes dropped",
+      "ok": true,
+      "detail": "{'cut': 3, 'offset': 0, 'firstSrc': 3, 'firstSemi': 7, 'count': 13}"
+    },
+    {
+      "check": "mobile: offset reset for the cut",
+      "ok": true,
+      "detail": "{'cut': 3, 'offset': 0, 'firstSrc': 3, 'firstSemi': 7, 'count': 13}"
+    },
+    {
+      "check": "mobile: undo restores the full melody",
+      "ok": true,
+      "detail": "{'cut': 0, 'n': 14}"
+    },
+    {
+      "check": "mobile: BPM change re-fits the score",
+      "ok": true,
+      "detail": "768 -> 960, 31 notes"
+    },
+    {
+      "check": "mobile: grid change re-fits the score",
+      "ok": true,
+      "detail": "1/8"
+    },
+    {
+      "check": "mobile: start point leaves no console errors",
+      "ok": true,
+      "detail": "clean"
+    },
+    {
       "check": "mobile: G major key signature",
       "ok": true,
       "detail": "1 accidental(s)"
@@ -312,7 +482,7 @@
     {
       "check": "mobile: playback progress moves",
       "ok": true,
-      "detail": "7.31383%"
+      "detail": "7.28481%"
     },
     {
       "check": "mobile: MIDI download",

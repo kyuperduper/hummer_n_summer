@@ -24,6 +24,8 @@ export function createProject(overrides = {}) {
     quantStrength: 0.9,
     octaveShift: 0,
     registerMidi: 67,
+    startOffset: 0,
+    raw: null,
     notes: [],
     createdAt: Date.now(),
     updatedAt: Date.now(),

@@ -1,5 +1,5 @@
 /* HumScore — microphone recording, metronome, live pitch monitor */
-import { yin, hzToMidi, midiToHz } from './pitch.js';
+import { yin, hzToMidi, midiToHz, HUM_PITCH_RANGE } from './pitch.js';
 import { measureTicks } from './theory.js';
 
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
@@ -39,15 +39,30 @@ export class Recorder {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       throw new Error('이 브라우저에서는 마이크를 사용할 수 없습니다');
     }
-    this.stream = await navigator.mediaDevices.getUserMedia({
-      audio: {
-        echoCancellation: false,
-        noiseSuppression: false,
-        autoGainControl: false,
-        channelCount: 1
-      },
-      video: false
-    });
+    // Music-friendly capture: browser "voice call" processing (echo cancel,
+    // noise suppression, auto gain) bends the pitch and level of a hum, so it
+    // is switched off first; `advanced` repeats the request for Safari, which
+    // ignores basic constraints on iOS.
+    const strict = {
+      echoCancellation: false,
+      noiseSuppression: false,
+      autoGainControl: false,
+      channelCount: 1,
+      advanced: [
+        { echoCancellation: false },
+        { noiseSuppression: false },
+        { autoGainControl: false }
+      ]
+    };
+    try {
+      this.stream = await navigator.mediaDevices.getUserMedia({ audio: strict, video: false });
+    } catch (err) {
+      if (err && (err.name === 'OverconstrainedError' || err.name === 'NotSupportedError' || err.name === 'TypeError')) {
+        this.stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+      } else {
+        throw err;
+      }
+    }
     return this.stream;
   }
 
@@ -169,7 +184,7 @@ export class Recorder {
       const rms = Math.sqrt(sum / buf.length);
       if (this.onLevel) this.onLevel(Math.min(1, rms * 6));
       if (rms > 0.012) {
-        const res = yin(buf, this.ctx.sampleRate, { minFreq: 70, maxFreq: 1100 });
+        const res = yin(buf, this.ctx.sampleRate, { minFreq: HUM_PITCH_RANGE.minFreq, maxFreq: HUM_PITCH_RANGE.maxFreq });
         if (res.freq > 0 && res.clarity > 0.6) {
           const midi = hzToMidi(res.freq);
           const rounded = Math.round(midi);

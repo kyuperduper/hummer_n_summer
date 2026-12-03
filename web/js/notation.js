@@ -33,27 +33,27 @@ export function absMidiOf(project, note) {
   return project.baseMidi + (note.relSemi || 0) + 12 * (project.octaveShift || 0);
 }
 
-export function buildMeasures(notes, timeSig = '4/4') {
+export function buildMeasures(notes, timeSig = '4/4', { pickupTicks = 0 } = {}) {
   const bar = measureTicks(timeSig);
+  const pickup = pickupTicks > 0 && pickupTicks < bar ? Math.round(pickupTicks) : 0;
   const measures = [];
-  let current = { items: [], start: 0 };
+  let measure = { items: [], start: 0, length: pickup || bar };
   let pos = 0;
   for (const note of notes) {
     const noteStart = pos;
     let dur = note.dur;
     while (dur > 0) {
-      const into = pos % bar;
-      const take = Math.min(dur, bar - into);
-      current.items.push({ note, startInBar: into, dur: take, tieFromPrev: noteStart !== pos });
+      if (pos - measure.start >= measure.length - 1e-9) {
+        if (measure.items.length) measures.push(measure);
+        measure = { items: [], start: measure.start + measure.length, length: bar };
+      }
+      const take = Math.min(dur, measure.start + measure.length - pos);
+      measure.items.push({ note, startInBar: pos - measure.start, dur: take, tieFromPrev: noteStart !== pos });
       pos += take;
       dur -= take;
-      if (pos % bar === 0) {
-        measures.push(current);
-        current = { items: [], start: pos };
-      }
     }
   }
-  if (current.items.length) measures.push(current);
+  if (measure.items.length) measures.push(measure);
   return measures;
 }
 
@@ -143,7 +143,9 @@ export function layoutScore(project, {
   compact = false, justification = true
 } = {}) {
   const s = space;
-  const measures = buildMeasures(project.notes, project.timeSig);
+  const bar = measureTicks(project.timeSig);
+  const pickupTicks = Math.max(0, Math.min(bar - 1, Math.round(project.startOffset || 0)));
+  const measures = buildMeasures(project.notes, project.timeSig, { pickupTicks });
   const fifths = fifthsFor(project.tonic, project.mode);
   const keyGlyphs = keySignatureGlyphs(fifths);
   const leftMargin = 1.6 * s;
@@ -197,7 +199,7 @@ export function layoutScore(project, {
   return {
     systems, width, height: topMargin + systems.length * sysH + 0.9 * s,
     space: s, fifths, keyGlyphs, sysH, topMargin, totalMeasures: measures.length,
-    leftMargin, rightMargin, sigWidth: sig
+    leftMargin, rightMargin, sigWidth: sig, pickupTicks
   };
 }
 
@@ -450,7 +452,7 @@ export function renderScore(project, container, opts = {}) {
         const end = mEntry.index === layout.totalMeasures - 1 ? endX + 0.5 * s : endX;
         staffLines.forEach(l => l.setAttribute('x2', String(end)));
       }
-      if (mi === 0) {
+      if (mi === 0 && !(layout.pickupTicks > 0 && mEntry.index === 0)) {
         elText(String(mEntry.index + 1), {
           x: measureStartX - 0.1 * s, y: y0 - 1.5 * s, 'font-size': Math.max(9, 0.95 * s),
           fill: print ? '#777' : '#9a8770', 'text-anchor': 'start', class: 'bar-number'

@@ -123,6 +123,7 @@ export function quantizeEvents(events, {
 
   const raw = cleaned.map(e => ({
     midi: e.midi,
+    src: e.src,
     startTicks: secondsToTicks(e.start, bpm),
     endTicks: secondsToTicks(e.start + e.dur, bpm)
   }));
@@ -176,7 +177,8 @@ export function quantizeEvents(events, {
         rest: false,
         midi: Math.round(raw[i].midi),
         dur: p.ticks,
-        tie: idx < parts.length - 1
+        tie: idx < parts.length - 1,
+        src: raw[i].src
       });
     });
     pos = on + dur;
@@ -187,18 +189,21 @@ export function quantizeEvents(events, {
 /**
  * Split notes and rests that cross bar lines, adding ties.
  * The input is a flat sequential list (no absolute starts); positions are
- * recomputed here.
+ * recomputed here. `pickupTicks` shortens the first measure (못갖춘마디), so the
+ * bar lines after it fall where the downbeat is.
  */
-export function splitAtBarlines(notes, timeSig = '4/4', { padEnd = true } = {}) {
+export function splitAtBarlines(notes, timeSig = '4/4', { padEnd = true, pickupTicks = 0 } = {}) {
   const bar = measureTicks(timeSig);
+  const pickup = pickupTicks > 0 && pickupTicks < bar ? Math.round(pickupTicks) : 0;
   const out = [];
   let pos = 0;
+  let boundary = pickup > 0 ? pickup : bar;
   for (const n of notes) {
     let left = Math.max(1, Math.round(n.dur));
     let current = { ...n };
     while (left > 0) {
-      const remaining = bar - (pos % bar);
-      const take = Math.min(left, remaining);
+      if (pos >= boundary) boundary += bar;
+      const take = Math.min(left, boundary - pos);
       current.dur = take;
       if (take < left && !current.rest) current.tie = true;
       out.push(current);
@@ -211,9 +216,10 @@ export function splitAtBarlines(notes, timeSig = '4/4', { padEnd = true } = {}) 
     }
   }
   if (padEnd) {
-    const into = pos % bar;
-    if (into !== 0) {
-      for (const piece of exactValues(bar - into, RESTS)) {
+    while (pos > boundary) boundary += bar;
+    const missing = boundary - pos;
+    if (missing > 0) {
+      for (const piece of exactValues(missing, RESTS)) {
         out.push({ rest: true, dur: piece.ticks });
       }
     }
@@ -237,7 +243,17 @@ export function totalTicks(notes) {
 /** Build a musical note sequence from raw events. */
 export function buildSequence(events, opts = {}) {
   const quantized = quantizeEvents(events, opts);
-  const withId = quantized.map((n, i) => ({ ...n, id: 'n' + (i + 1) }));
-  const splitted = splitAtBarlines(withId, opts.timeSig || '4/4', { padEnd: opts.padEnd !== false });
+  const lead = Math.max(0, Math.round(opts.leadTicks || 0));
+  const pickupTicks = Math.max(0, Math.round(opts.pickupTicks || 0));
+  let list = quantized;
+  if (lead > 0 && quantized.length) {
+    const rests = exactValues(lead, RESTS).map(p => ({ rest: true, dur: p.ticks }));
+    list = [...rests, ...quantized];
+  }
+  const withId = list.map((n, i) => ({ ...n, id: 'n' + (i + 1) }));
+  const splitted = splitAtBarlines(withId, opts.timeSig || '4/4', {
+    padEnd: opts.padEnd !== false,
+    pickupTicks
+  });
   return splitted.map((n, i) => ({ ...n, id: 'n' + (i + 1), lyric: n.lyric || '' }));
 }

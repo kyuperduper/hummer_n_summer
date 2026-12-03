@@ -1,5 +1,5 @@
 /* HumScore — editing model with undo/redo */
-import { DURATIONS, makeId, nearestPitchWithPc } from './theory.js';
+import { DURATIONS, makeId, nearestPitchWithPc, measureTicks } from './theory.js';
 import { splitAtBarlines, exactValues } from './quantize.js';
 import { applyLyrics, distributeLyrics } from './lyrics.js';
 import { applyKey, rebaseTo, autoOctaveShift, shiftOctave } from './project.js';
@@ -49,7 +49,9 @@ export class Editor {
       bpm: p.bpm,
       timeSig: p.timeSig,
       grid: p.grid,
-      quantStrength: p.quantStrength
+      quantStrength: p.quantStrength,
+      startOffset: p.startOffset || 0,
+      rawCut: p.raw ? p.raw.cut || 0 : 0
     });
   }
 
@@ -60,27 +62,24 @@ export class Editor {
   }
 
   restore(snap) {
-    Object.assign(this.project, snap);
+    const { rawCut, ...rest } = snap;
+    Object.assign(this.project, rest);
+    if (this.project.raw && typeof rawCut === 'number') this.project.raw.cut = rawCut;
+    this.ensureSelection();
     this.emit('history');
   }
 
   undo() {
     if (!this.history.length) return false;
     this.future.push(this.snapshot());
-    const snap = this.history.pop();
-    Object.assign(this.project, snap);
-    this.ensureSelection();
-    this.emit('undo');
+    this.restore(this.history.pop());
     return true;
   }
 
   redo() {
     if (!this.future.length) return false;
     this.history.push(this.snapshot());
-    const snap = this.future.pop();
-    Object.assign(this.project, snap);
-    this.ensureSelection();
-    this.emit('redo');
+    this.restore(this.future.pop());
     return true;
   }
 
@@ -120,7 +119,10 @@ export class Editor {
       lyric: n.lyric || '',
       relSemi: n.rest ? (n.relSemi || 0) : Math.round(n.relSemi || 0)
     }));
-    const split = splitAtBarlines(notes, this.project.timeSig, { padEnd: true });
+    const split = splitAtBarlines(notes, this.project.timeSig, {
+      padEnd: true,
+      pickupTicks: this.pickupTicks()
+    });
     const seen = new Set();
     split.forEach(n => {
       if (!n.id || seen.has(n.id)) n.id = makeId();
@@ -129,6 +131,13 @@ export class Editor {
     });
     this.project.notes = split;
     this.ensureSelection();
+  }
+
+  /** Length (ticks) of a 못갖춘마디 at the start, 0 for a regular downbeat. */
+  pickupTicks() {
+    const bar = measureTicks(this.project.timeSig);
+    const offset = Math.round(this.project.startOffset || 0);
+    return offset > 0 ? Math.min(bar - 1, offset) : 0;
   }
 
   /** Replace the whole melody (after analysis), resetting history. */

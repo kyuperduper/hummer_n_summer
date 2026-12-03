@@ -89,6 +89,114 @@ def first_note_y(page):
     }""")
 
 
+def start_state(page):
+    return page.inner_text('#start-state')
+
+
+def set_offset(page, value):
+    page.click(f'#start-steps button[data-offset="{value}"]')
+    page.wait_for_function(
+        "() => Math.round(window.__humscore.editor.project.startOffset || 0) === %d" % value,
+        timeout=8000)
+    page.wait_for_timeout(150)
+
+
+def run_start_point(page, label, errs):
+    """Start-point / pickup-measure re-flow on the analysed sample."""
+    page.wait_for_function("() => window.__humscore && window.__humscore.hasRaw()", timeout=20000)
+    check(f'{label}: start point available after analysis', page.inner_text('#start-state') == '정박 시작',
+          start_state(page))
+    check(f'{label}: seven start steps offered', page.locator('#start-steps button').count() == 7,
+          page.locator('#start-steps button').count())
+
+    # --- half-bar pickup -------------------------------------------------
+    set_offset(page, 96)
+    state = start_state(page)
+    check(f'{label}: half-bar pickup label', '반마디(2박) 일찍 시작' in state, state)
+    info = page.evaluate("""() => {
+      const hs = window.__humscore;
+      const p = hs.editor.project;
+      const l = hs.layoutScore(p, { width: 800, space: 10 });
+      const notes = p.notes;
+      const firstSounding = notes.find(n => !n.rest);
+      return { pickup: l.pickupTicks, measures: l.totalMeasures, firstSrc: firstSounding && firstSounding.src,
+               offset: p.startOffset, cutoff: p.raw.cut };
+    }""")
+    check(f'{label}: pickup measure engraved', info['pickup'] == 96 and info['measures'] >= 2, str(info))
+    check(f'{label}: score redrawn after pickup', page.locator('.score-svg .note-item').count() > 8)
+    overflow = page.evaluate('() => document.documentElement.scrollWidth - window.innerWidth')
+    check(f'{label}: no overflow after pickup', overflow <= 0, f'{overflow}px')
+    page.screenshot(path=str(SHOT_DIR / f'humscore-pickup-{label}.png'))
+
+    # --- one beat late: leading rest -------------------------------------
+    set_offset(page, -48)
+    state = start_state(page)
+    check(f'{label}: late start label', '1박 늦게 시작' in state, state)
+    lead = page.evaluate("() => { const n = window.__humscore.editor.project.notes; return { rest: !!n[0].rest, dur: n[0].dur }; }")
+    check(f'{label}: leading rest fills the bar', lead['rest'] and lead['dur'] == 48, str(lead))
+
+    # --- back to the beat ------------------------------------------------
+    set_offset(page, 0)
+    check(f'{label}: back to the beat', start_state(page) == '정박 시작', start_state(page))
+
+    # --- "이 음을 1마디 1박으로" -------------------------------------------
+    target = page.evaluate("""() => {
+      const p = window.__humscore.editor.project;
+      const sounding = p.notes.filter(n => !n.rest);
+      const n = sounding[3];
+      return { id: n.id, src: n.src, relSemi: n.relSemi };
+    }""")
+    page.click(f'.note-item[data-note-id="{target["id"]}"] .note-hit')
+    page.wait_for_timeout(250)
+    page.click('#btn-start-here')
+    page.wait_for_timeout(400)
+    after = page.evaluate("""() => {
+      const hs = window.__humscore;
+      const p = hs.editor.project;
+      const first = p.notes.find(n => !n.rest);
+      const before = p.notes.filter(n => !n.rest).length;
+      return { cut: p.raw.cut, offset: p.startOffset, firstSrc: first && first.src,
+               firstSemi: first && first.relSemi, count: before };
+    }""")
+    check(f'{label}: start cut at the selected note', after['cut'] == target['src'],
+          f"cut {after['cut']} vs src {target['src']}")
+    check(f'{label}: selected note becomes the first note',
+          after['firstSrc'] == after['cut'] and after['firstSemi'] == target['relSemi'], str(after))
+    check(f'{label}: earlier notes dropped', after['count'] == note_count(page) and after['count'] >= 8, str(after))
+    check(f'{label}: offset reset for the cut', round(after['offset'] or 0) == 0, str(after))
+
+    page.click('#btn-undo')
+    page.wait_for_timeout(400)
+    restored = page.evaluate("() => ({ cut: window.__humscore.editor.project.raw.cut, n: window.__humscore.editor.project.notes.filter(n => !n.rest).length })")
+    check(f'{label}: undo restores the full melody', restored['cut'] == 0 and restored['n'] >= 12, str(restored))
+
+    # --- BPM and grid re-fit from the raw notes ---------------------------
+    page.click('[data-tab="sound"]')
+    page.wait_for_timeout(200)
+    before_ticks = page.evaluate("() => window.__humscore.editor.project.notes.reduce((a, n) => a + n.dur, 0)")
+    page.fill('#bpm-input', '120')
+    page.dispatch_event('#bpm-input', 'change')
+    page.wait_for_timeout(700)
+    after = page.evaluate("""() => {
+      const p = window.__humscore.editor.project;
+      return { bpm: p.bpm, ticks: p.notes.reduce((a, n) => a + n.dur, 0),
+               notes: p.notes.filter(n => !n.rest).length };
+    }""")
+    check(f'{label}: BPM change re-fits the score', after['bpm'] == 120 and after['ticks'] > before_ticks
+          and after['notes'] >= 12, f"{before_ticks} -> {after['ticks']}, {after['notes']} notes")
+    page.click('#grid-seg button[data-grid="1/8"]')
+    page.wait_for_timeout(700)
+    grid = page.evaluate("() => window.__humscore.editor.project.grid")
+    check(f'{label}: grid change re-fits the score', grid == '1/8' and note_count(page) >= 12, grid)
+    page.click('#grid-seg button[data-grid="1/16"]')
+    page.fill('#bpm-input', '96')
+    page.dispatch_event('#bpm-input', 'change')
+    page.wait_for_timeout(600)
+
+    check(f'{label}: start point leaves no console errors', len(errs) == 0, '; '.join(errs[:3]) if errs else 'clean')
+    page.wait_for_timeout(150)
+
+
 def run_common(page, label, mobile):
     errs = []
     collect_errors(page, errs)
@@ -109,6 +217,9 @@ def run_common(page, label, mobile):
     check(f'{label}: score svg rendered', page.locator('.score-svg').count() == 1)
     check(f'{label}: lyrics row reserved', page.evaluate("() => !!document.querySelector('.score-svg .note-item')"))
     errors_now = len(errs)
+
+    # --- start point / pickup measure -------------------------------------
+    run_start_point(page, label, errs)
 
     # --- key transposition -------------------------------------------------
     page.select_option('#key-select', 'G|major')

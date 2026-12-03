@@ -168,9 +168,14 @@ export class ScorePlayer {
 
     if (metronome) {
       const totalTicks = project.notes.reduce((a, n) => a + n.dur, 0);
+      const pickup = Math.max(0, Math.min(barTicks - 1, Math.round(project.startOffset || 0)));
+      const isDownbeat = (tick) => {
+        const rel = tick - pickup;
+        return ((rel % barTicks) + barTicks) % barTicks === 0;
+      };
       for (let tick = Math.floor(fromTick / beatTicks) * beatTicks; tick < totalTicks; tick += beatTicks) {
         const when = this.startTime + ticksToSeconds(tick, project.bpm) / speed;
-        if (when >= ctx.currentTime - 0.05) this.click(when, tick % barTicks === 0);
+        if (when >= ctx.currentTime - 0.05) this.click(when, isDownbeat(tick));
       }
     }
 
