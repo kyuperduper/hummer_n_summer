@@ -68,6 +68,7 @@ export class Recorder {
 
   click(when, accent = false) {
     const ctx = this.ctx;
+    if (!ctx || !this.metroBus) return;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'sine';
@@ -76,17 +77,24 @@ export class Recorder {
     gain.gain.exponentialRampToValueAtTime(accent ? 0.16 : 0.09, when + 0.002);
     gain.gain.exponentialRampToValueAtTime(0.0001, when + 0.06);
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.metroBus);
     osc.start(when);
     osc.stop(when + 0.08);
     this.metronomeNodes.push(osc, gain);
-    if (this.metronomeNodes.length > 200) this.metronomeNodes = this.metronomeNodes.slice(-100);
   }
 
   stopMetronome() {
     const ctx = this.ctx;
+    if (this.metroBus && ctx) {
+      try {
+        this.metroBus.gain.cancelScheduledValues(ctx.currentTime);
+        this.metroBus.gain.setValueAtTime(0, ctx.currentTime);
+      } catch (e) { /* ignore */ }
+      try { this.metroBus.disconnect(); } catch (e) { /* ignore */ }
+      this.metroBus = null;
+    }
     for (const node of this.metronomeNodes) {
-      try { node.stop(ctx.currentTime); } catch (e) { /* already stopped */ }
+      try { if (ctx) node.stop(ctx.currentTime); } catch (e) { /* already stopped */ }
       try { node.disconnect(); } catch (e) { /* ignore */ }
     }
     this.metronomeNodes = [];
@@ -121,12 +129,15 @@ export class Recorder {
     const now = ctx.currentTime + 0.15;
 
     // Metronome: count-in plus a long window of recording clicks (cancelled on stop).
-    this.metronomeNodes = [];
+    this.stopMetronome();
     if (metronome) {
+      this.metroBus = ctx.createGain();
+      this.metroBus.gain.value = 1;
+      this.metroBus.connect(ctx.destination);
       const beatTicks = 192 / (Number(String(timeSig).split('/')[1]) || 4);
       const barTicks = measureTicks(timeSig);
       const beatsPerBar = barTicks / beatTicks;
-      const maxBeats = Math.ceil((countSec + 90) / beatSec);
+      const maxBeats = Math.ceil((countSec + 120) / beatSec);
       for (let i = 0; i < maxBeats; i++) {
         const when = now + i * beatSec;
         this.click(when, i % beatsPerBar === 0);
