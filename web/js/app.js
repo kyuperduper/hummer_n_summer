@@ -687,7 +687,7 @@ async function analyzeAudio(buffer, sourceLabel = '') {
   scheduleSave();
   const detected = analysis.notes.length;
   const tuning = Math.abs(analysis.tuningCents) >= 12 ? ` · ${analysis.tuningCents > 0 ? '+' : ''}${Math.round(analysis.tuningCents)}센트 보정` : '';
-  const fallbackNote = analysis.fallback ? ' (AI 모델을 열지 못해 기본 분석 사용)' : '';
+  const fallbackNote = analysis.fallback ? ' (AI 대신 기본 엔진으로 분석)' : '';
   toast(`${sourceLabel ? sourceLabel + ' · ' : ''}음표 ${detected}개, ${key.tonic} ${key.mode}로 인식했습니다${tuning}${fallbackNote}`);
   $('#record-hint').textContent = '마음에 들지 않으면 다시 녹음하거나 음표를 직접 고치세요';
   $('#monitor-state').textContent = '완료';

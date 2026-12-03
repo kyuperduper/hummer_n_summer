@@ -531,6 +531,26 @@ def note_exists(page):
     return page.evaluate("() => window.__humscore.editor.project.notes.filter(n => !n.rest).length") >= 12
 
 
+def run_fallback(browser, label):
+    """If the AI runtime cannot start at all, the studio still makes a score
+    through the YIN path — and says so."""
+    ctx = browser.new_context(viewport={'width': 1280, 'height': 800}, service_workers='block')
+    page = ctx.new_page()
+    page.route('**/vendor/basic-pitch/basic-pitch.bundle.js', lambda route: route.abort())
+    page.goto(f'{BASE}/web/index.html', wait_until='networkidle')
+    page.wait_for_timeout(400)
+    analyse_sample(page)
+    ai = analysis_state(page)
+    check(f'{label}: AI runtime failure falls back to the YIN engine',
+          ai and ai.get('engine') == 'yin' and ai.get('fallback') is True, ai)
+    n = note_count(page)
+    check(f'{label}: fallback still produces a score', n >= 12, f'{n} notes')
+    toast_text = page.evaluate("() => (document.querySelector('#toast') || {}).textContent || ''")
+    check(f'{label}: fallback reason is recorded', bool(ai and ai.get('reason')), ai)
+    check(f'{label}: fallback is announced to the user', '기본 엔진' in toast_text, toast_text[:120])
+    ctx.close()
+
+
 def run_recording(browser, label):
     """Exercise the real microphone path through Chromium's fake audio device."""
     wav = ROOT / 'tests' / 'fixtures' / 'hum.wav'
@@ -608,6 +628,7 @@ def main():
         ctx_mobile.close()
 
         run_recording(browser, 'desktop')
+        run_fallback(browser, 'fallback')
         browser.close()
 
     passed = sum(1 for r in results if r['ok'])
