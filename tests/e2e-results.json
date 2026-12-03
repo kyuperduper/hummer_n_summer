@@ -1,0 +1,418 @@
+{
+  "checks": 82,
+  "passed": 82,
+  "failed": 0,
+  "failures": [],
+  "results": [
+    {
+      "check": "desktop: title",
+      "ok": true,
+      "detail": "허머앤서머 · Hummer & Summer"
+    },
+    {
+      "check": "desktop: brand",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "desktop: manifest linked",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "desktop: no horizontal overflow",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "check": "desktop: empty state visible",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "desktop: sample hum becomes notes",
+      "ok": true,
+      "detail": "14 notes"
+    },
+    {
+      "check": "desktop: score svg rendered",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "desktop: lyrics row reserved",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "desktop: G major key signature",
+      "ok": true,
+      "detail": "1 accidental(s)"
+    },
+    {
+      "check": "desktop: Eb major key signature",
+      "ok": true,
+      "detail": "3 accidental(s)"
+    },
+    {
+      "check": "desktop: C major clears key signature",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "desktop: key changes keep the register",
+      "ok": true,
+      "detail": "base 60"
+    },
+    {
+      "check": "desktop: octave shift control",
+      "ok": true,
+      "detail": "0 -> 1"
+    },
+    {
+      "check": "desktop: note selection",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "desktop: pitch up",
+      "ok": true,
+      "detail": "0->1"
+    },
+    {
+      "check": "desktop: undo",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "desktop: duration change",
+      "ok": true,
+      "detail": "48->72"
+    },
+    {
+      "check": "desktop: single lyric entry",
+      "ok": true,
+      "detail": "2 notes with lyrics"
+    },
+    {
+      "check": "desktop: bulk lyric preview",
+      "ok": true,
+      "detail": "14 chips"
+    },
+    {
+      "check": "desktop: bulk lyrics applied",
+      "ok": true,
+      "detail": "8 notes with lyrics"
+    },
+    {
+      "check": "desktop: lyric drawn on score",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "desktop: playback highlights notes",
+      "ok": true,
+      "detail": "1 highlighted"
+    },
+    {
+      "check": "desktop: playback progress moves",
+      "ok": true,
+      "detail": "7.31383%"
+    },
+    {
+      "check": "desktop: MIDI download",
+      "ok": true,
+      "detail": "235 bytes"
+    },
+    {
+      "check": "desktop: MusicXML download",
+      "ok": true,
+      "detail": "4 measures, 14 notes"
+    },
+    {
+      "check": "desktop: project JSON download",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "desktop: print invoked",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "desktop: print sheet rendered",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "desktop: print title + meta",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "desktop: print hides the app chrome",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "check": "desktop: print shows only the sheet",
+      "ok": true,
+      "detail": "block"
+    },
+    {
+      "check": "desktop: PDF generated",
+      "ok": true,
+      "detail": "67114 bytes"
+    },
+    {
+      "check": "desktop: service worker registered",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "desktop: manifest name",
+      "ok": true,
+      "detail": "{'name': '허머앤서머 · Hummer & Summer', 'short': '허머앤서머', 'icons': 3, 'start': './'}"
+    },
+    {
+      "check": "desktop: manifest icons",
+      "ok": true,
+      "detail": "3"
+    },
+    {
+      "check": "desktop: screenshot saved",
+      "ok": true,
+      "detail": "/workspace/screenshots/humscore-desktop.png"
+    },
+    {
+      "check": "desktop: no overflow after editing",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "check": "desktop: no console errors",
+      "ok": true,
+      "detail": "clean"
+    },
+    {
+      "check": "desktop: offline reload from cache",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "mobile: title",
+      "ok": true,
+      "detail": "허머앤서머 · Hummer & Summer"
+    },
+    {
+      "check": "mobile: brand",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "mobile: manifest linked",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "mobile: no horizontal overflow",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "check": "mobile: empty state visible",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "mobile: sample hum becomes notes",
+      "ok": true,
+      "detail": "14 notes"
+    },
+    {
+      "check": "mobile: score svg rendered",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "mobile: lyrics row reserved",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "mobile: G major key signature",
+      "ok": true,
+      "detail": "1 accidental(s)"
+    },
+    {
+      "check": "mobile: Eb major key signature",
+      "ok": true,
+      "detail": "3 accidental(s)"
+    },
+    {
+      "check": "mobile: C major clears key signature",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "mobile: key changes keep the register",
+      "ok": true,
+      "detail": "base 60"
+    },
+    {
+      "check": "mobile: octave shift control",
+      "ok": true,
+      "detail": "0 -> 1"
+    },
+    {
+      "check": "mobile: note selection",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "mobile: pitch up",
+      "ok": true,
+      "detail": "0->1"
+    },
+    {
+      "check": "mobile: undo",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "mobile: duration change",
+      "ok": true,
+      "detail": "48->72"
+    },
+    {
+      "check": "mobile: single lyric entry",
+      "ok": true,
+      "detail": "2 notes with lyrics"
+    },
+    {
+      "check": "mobile: bulk lyric preview",
+      "ok": true,
+      "detail": "14 chips"
+    },
+    {
+      "check": "mobile: bulk lyrics applied",
+      "ok": true,
+      "detail": "8 notes with lyrics"
+    },
+    {
+      "check": "mobile: lyric drawn on score",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "mobile: playback highlights notes",
+      "ok": true,
+      "detail": "1 highlighted"
+    },
+    {
+      "check": "mobile: playback progress moves",
+      "ok": true,
+      "detail": "7.31383%"
+    },
+    {
+      "check": "mobile: MIDI download",
+      "ok": true,
+      "detail": "235 bytes"
+    },
+    {
+      "check": "mobile: MusicXML download",
+      "ok": true,
+      "detail": "4 measures, 14 notes"
+    },
+    {
+      "check": "mobile: project JSON download",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "mobile: print invoked",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "mobile: print sheet rendered",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "mobile: print title + meta",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "mobile: print hides the app chrome",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "check": "mobile: print shows only the sheet",
+      "ok": true,
+      "detail": "block"
+    },
+    {
+      "check": "mobile: PDF generated",
+      "ok": true,
+      "detail": "67199 bytes"
+    },
+    {
+      "check": "mobile: service worker registered",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "mobile: manifest name",
+      "ok": true,
+      "detail": "{'name': '허머앤서머 · Hummer & Summer', 'short': '허머앤서머', 'icons': 3, 'start': './'}"
+    },
+    {
+      "check": "mobile: manifest icons",
+      "ok": true,
+      "detail": "3"
+    },
+    {
+      "check": "mobile: screenshot saved",
+      "ok": true,
+      "detail": "/workspace/screenshots/humscore-mobile.png"
+    },
+    {
+      "check": "mobile: no overflow after editing",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "check": "mobile: no console errors",
+      "ok": true,
+      "detail": "clean"
+    },
+    {
+      "check": "desktop: microphone opens and records",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "desktop: input level meter moves",
+      "ok": true,
+      "detail": "max 100%"
+    },
+    {
+      "check": "desktop: live pitch readout",
+      "ok": true,
+      "detail": "G4"
+    },
+    {
+      "check": "desktop: recording transcribed to score",
+      "ok": true,
+      "detail": "14 notes, C major"
+    },
+    {
+      "check": "desktop: recording has no console errors",
+      "ok": true,
+      "detail": ""
+    }
+  ]
+}

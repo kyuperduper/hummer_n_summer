@@ -1,0 +1,13 @@
+{
+  "name": "hummer-and-summer",
+  "private": true,
+  "type": "module",
+  "version": "1.0.0",
+  "description": "허머앤서머 — hum a melody, get real sheet music",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "e2e": "python3 tests/e2e.py",
+    "icons": "python3 tests/make_icons.py",
+    "fake-mic": "node tests/make_fake_mic.js"
+  }
+}
