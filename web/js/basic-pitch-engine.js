@@ -186,7 +186,7 @@ export function decodeBasicPitch(output, {
     n, frameFloor, onsetThresh, minDur, minConfidence, trim, hysteresisSemis, hysteresisFrames
   });
   notes = mergeSamePitch(notes, { repeatOnset, minNote });
-  notes = absorbSlurs(notes, { minNote });
+  notes = absorbSlurs(notes, { minNote, repeatOnset });
   notes = mergeSamePitch(notes, { repeatOnset, minNote });
   closeLegatoGaps(notes);
 
@@ -426,13 +426,15 @@ export function mergeSamePitch(notes, { repeatOnset = REPEAT_ONSET, minNote = MI
  * Very short fragments are slurs, not notes: absorb one into a neighbouring
  * note it slides into (only when the two actually touch — never across a rest).
  */
-export function absorbSlurs(notes, { minNote = MIN_NOTE_SECONDS } = {}) {
+export function absorbSlurs(notes, { minNote = MIN_NOTE_SECONDS, repeatOnset = REPEAT_ONSET } = {}) {
   const out = notes.map((note) => ({ ...note }));
   for (let changed = true; changed;) {
     changed = false;
     for (let s = 0; s < out.length; s++) {
       const note = out[s];
       if (note.dur >= minNote) continue;
+      // A note that began on a clear onset is a sung attack, not a slur.
+      if (note.onset && note.onsetStrength >= repeatOnset) continue;
       const prev = s > 0 ? out[s - 1] : null;
       const next = s + 1 < out.length ? out[s + 1] : null;
       const gapPrev = prev ? note.start - (prev.start + prev.dur) : Infinity;
