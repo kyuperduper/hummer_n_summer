@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { synthHumWav, analyzeHum } from '../web/js/pitch.js';
 import {
   notesFromBasicPitch, decodeBasicPitch, contourPitch, bpFrameTime, prepareAudio,
-  BP_SAMPLE_RATE, BP_FRAME_SECONDS
+  analyzeHumAI, BP_SAMPLE_RATE, BP_FRAME_SECONDS
 } from '../web/js/basic-pitch-engine.js';
 import { transcribe, readWav } from './basic-pitch-node.mjs';
 
@@ -286,6 +286,60 @@ test('real model: the recorded hum fixture transcribes the same melody as before
   // The AI onsets sit on the recording's real note attacks (YIN trails them).
   near(ai.notes[0].start, 0.3, 0.08, 'first attack');
   assert.ok(ai.notes[0].start > yin.notes[0].start, 'AI onset is later than YIN\'s smeared start');
+});
+
+/* -------------------------- backend retry (webgl) -------------------------- */
+
+/**
+ * A stand-in browser runtime: `webgl` answers with whatever `webglOutput` says
+ * and, once the engine switches it, `cpu` answers with a real decode track.
+ */
+function fakeRuntime({ webglOutput }) {
+  const noteFrames = [];
+  for (let i = 0; i < 60; i++) noteFrames.push(frameAt(60));
+  const real = track(noteFrames);
+  const calls = { setBackend: [], transcribe: 0 };
+  const runtime = {
+    backend: 'webgl',
+    tf: {
+      async setBackend(name) { calls.setBackend.push(name); runtime.backend = name; return true; },
+      async ready() {}
+    },
+    async transcribe(samples, report) {
+      calls.transcribe += 1;
+      if (report) report(1);
+      return runtime.backend === 'webgl' ? webglOutput() : real;
+    }
+  };
+  return { runtime, calls };
+}
+
+test('a WebGL run that hears nothing is retried on the CPU backend', async () => {
+  // Some drivers run the graph model to near-silent activations: the first
+  // (webgl) pass finds no note at all on audio the model can hear. The engine
+  // must redo the same take on the CPU instead of dropping to the YIN engine.
+  const melody = [{ midi: 60, beats: 1 }, { midi: 62, beats: 1 }, { midi: 64, beats: 1 }];
+  const wav = synthHumWav(melody, { bpm: 96 });
+  const { runtime, calls } = fakeRuntime({ webglOutput: () => ({ frames: [], onsets: [], contours: [] }) });
+  const result = await analyzeHumAI(wav, { minDur: 0.075, runtime });
+  assert.deepEqual(calls.setBackend, ['cpu'], 'switched to the CPU once');
+  assert.equal(result.engine, 'basic-pitch', `engine ${result.engine} (${result.fallbackReason})`);
+  assert.ok(!result.fallback, 'not a YIN fallback');
+  assert.equal(result.backend, 'cpu');
+  assert.deepEqual(result.notes.map((n) => n.midi), [60]);
+});
+
+test('a WebGL run that works is not repeated on the CPU', async () => {
+  const melody = [{ midi: 60, beats: 1 }, { midi: 62, beats: 1 }, { midi: 64, beats: 1 }];
+  const wav = synthHumWav(melody, { bpm: 96 });
+  const frames = [];
+  for (let i = 0; i < 60; i++) frames.push(frameAt(60));
+  const { runtime, calls } = fakeRuntime({ webglOutput: () => track(frames) });
+  const result = await analyzeHumAI(wav, { minDur: 0.075, runtime });
+  assert.deepEqual(calls.setBackend, [], 'no backend switch');
+  assert.equal(calls.transcribe, 1, 'one pass');
+  assert.equal(result.engine, 'basic-pitch');
+  assert.equal(result.backend, 'webgl');
 });
 
 test('audio is prepared at the model rate (22050 Hz mono)', () => {

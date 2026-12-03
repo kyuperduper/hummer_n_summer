@@ -662,11 +662,12 @@ async function initRuntime(onStatus = () => {}) {
 export async function analyzeHumAI(input, {
   minDur = 0.09,
   onStatus = () => {},
+  runtime: injected = null,
   ...opts
 } = {}) {
   let runtime;
   try {
-    runtime = await loadBasicPitchRuntime((state) => onStatus(state.stage, state.progress));
+    runtime = injected || await loadBasicPitchRuntime((state) => onStatus(state.stage, state.progress));
   } catch (err) {
     const fallback = analyzeHum(input, { minDur, ...opts });
     return { ...fallback, engine: 'yin', fallback: true, fallbackReason: (err && err.message) || String(err) };
